@@ -13,6 +13,7 @@
   --bad: #b3261e;
   --bad-bg: #fbe9e7;
   --warn-bg: #fff4d6;
+  --ok: #2f7a3d;
   --radius: 12px;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--ink);
@@ -35,6 +36,7 @@
     --bad: #ff8a80;
     --bad-bg: #3a1d1a;
     --warn-bg: #3a311a;
+    --ok: #6cc47c;
   }
 }
 
@@ -157,9 +159,9 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   box-shadow: 0 1px 2px rgba(0,0,0,.35);
 }
 .key.away .plate { top: 2px; height: 50px; }          /* long end up, toward the table */
-.key.toward .plate { top: 22px; height: 50px; }       /* long end down, toward you */
+.key.toward .plate { top: 20px; height: 50px; }       /* long end down, toward you: mirrors .away around the shaft */
 .key.fixed .plate {
-  top: 2px; height: 70px;
+  top: 2px; height: 68px;
   background: repeating-linear-gradient(45deg, #b9c0c6 0 4px, #8d959b 4px 6px);
 }
 .key .num { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; line-height: 16px; }
@@ -195,6 +197,47 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .actions { position: sticky; bottom: 0; padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--bg) 30%); }
 .actions button { width: 100%; min-height: 52px; font-size: 1.05rem; }
 
+button.link { background: none; border: 0; padding: 8px 0; color: var(--accent); text-decoration: underline; min-width: 0; }
+.print-link { margin: 10px 0 0; font-size: .9rem; color: var(--muted); }
+
+/* ---------- Transfer view ---------- */
+dialog.transfer {
+  inset: 0;
+  width: 100vw;
+  max-width: 720px;
+  height: 100dvh;
+  max-height: none;
+  margin: 0 auto;
+  border: 0;
+  padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+  background: var(--bg);
+  color: var(--ink);
+  overflow-y: auto;
+}
+dialog.transfer::backdrop { background: rgba(0, 0, 0, .6); }
+.transfer-head { display: flex; align-items: center; justify-content: space-between; }
+.transfer-head h2 { margin: 0; }
+.progress { margin: 8px 0 4px; font-weight: 600; }
+.progress-bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin-bottom: 10px; }
+.progress-bar span { display: block; height: 100%; width: 0; background: var(--ok); transition: width .2s; }
+
+/* Bigger keys for tapping at the jig. */
+.keys.big .key { --shaft-top: 44px; --shaft-h: 16px; flex-basis: 44px; min-width: 44px; height: 132px; font-size: .8rem; }
+.keys.big .key .plate { left: 2px; right: 2px; }
+.keys.big .key.away .plate { top: 2px; height: 74px; }
+.keys.big .key.toward .plate { top: 28px; height: 74px; }
+.keys.big .key.fixed .plate { top: 2px; height: 100px; }
+.keys.big .key .num { line-height: 22px; }
+.key.done .plate { background: linear-gradient(90deg, #8fcf9a, #c9f0cf 40%, #7dbf89); border-color: #2f7a3d; }
+.key.done .plate::after { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; color: #1f5a2b; font-weight: 700; font-size: 1.1rem; }
+.key.done .num { color: var(--ok); font-weight: 700; }
+
+.transfer-runs { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 6px; }
+.transfer-runs button { width: 100%; display: flex; justify-content: space-between; align-items: center; text-align: left; }
+.transfer-runs button small { color: var(--muted); }
+.transfer-runs button[aria-pressed=true] { border-color: var(--ok); }
+.transfer-runs button[aria-pressed=true] .check { color: var(--ok); }
+
 #print-view { display: none; }
 
 @media (min-width: 640px) {
@@ -207,7 +250,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 @media print {
   :root { --ink: #000; --muted: #444; --line: #999; --wood: #f0d6ad; --wood-edge: #000; --away: #222; --toward: #fff; }
   body { background: #fff; color: #000; }
-  .top, main { display: none; }
+  .top, main, dialog { display: none !important; }
   #print-view { display: block; font-size: 10pt; }
   #print-view h1 { font-size: 15pt; margin: 0 0 2mm; }
   #print-view h2 { font-size: 11pt; margin: 5mm 0 2mm; }

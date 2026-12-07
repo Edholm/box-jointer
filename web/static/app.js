@@ -263,28 +263,15 @@ function renderEditor() {
     $("#board-b").innerHTML = "";
   }
 
-  // Key strip.
+  // Key strip. data-key is the index into orientations(); the key number is
+  // one more. Key 1 must face the user, so it can't be flipped.
   const strip = $("#keys");
   const scroll = strip.scrollLeft;
-  const runOf = [];
-  const runStart = new Set();
-  let acc = 0;
-  state.layout.forEach((r, i) => {
-    runStart.add(acc);
-    for (let j = 0; j < r; j++) runOf.push(i);
-    acc += r;
+  strip.innerHTML = keyStripHTML(state.layout, {
+    attr: (i) => `data-key="${i}" ${i === 0 ? "disabled" : ""}`,
+    label: (i, o) => (i === 0 ? "Key 1, must face you" : `Key ${i + 1}, faces ${faceText(o)}`),
+    cls: (i, run) => (shortRuns.has(run) ? "short" : ""),
   });
-  // data-key is the index into orientations(); the key number is one more.
-  // Key 1 must face the user, so it can't be flipped.
-  strip.innerHTML =
-    `<span class="key fixed" role="img" aria-label="Key 0, fixed stop, not part of the layout"><span class="plate"></span><span class="num">0</span></span>` +
-    orientations(state.layout)
-      .map((o, i) => {
-        const cls = ["key", o, runStart.has(i) && i > 0 ? "run-start" : "", shortRuns.has(runOf[i]) ? "short" : ""].join(" ");
-        const label = i === 0 ? "Key 1, must face you" : `Key ${i + 1}, faces ${o === TOWARD ? "you" : "the table"}`;
-        return `<button type="button" class="${cls}" data-key="${i}" aria-label="${label}" ${i === 0 ? "disabled" : ""}><span class="plate"></span><span class="num">${i + 1}</span></button>`;
-      })
-      .join("");
   strip.scrollLeft = scroll;
 
   // Run list.
@@ -304,7 +291,33 @@ function renderEditor() {
     .join("");
   $("#add-run").disabled = sum(state.layout) + minRun() > cfg.maxKeys;
   $("#fit").disabled = !state.plan?.fits || sum(state.layout) === state.plan.keys;
-  $("#print").disabled = errors.length > 0 || !state.layout.length;
+  const blocked = errors.length > 0 || !state.layout.length;
+  $("#print").disabled = blocked;
+  $("#transfer").disabled = blocked;
+}
+
+const faceText = (o) => (o === TOWARD ? "you" : "the table");
+
+// keyStripHTML draws the template seen from above: the fixed stop (key 0),
+// then one button per key in the layout. opts adds attributes, an aria-label
+// and classes per key (index i, run index).
+function keyStripHTML(layout, opts) {
+  const runOf = [];
+  const runStart = new Set();
+  layout.forEach((r, run) => {
+    runStart.add(runOf.length);
+    for (let j = 0; j < r; j++) runOf.push(run);
+  });
+  const stop = `<span class="key fixed" role="img" aria-label="Key 0, fixed stop, not part of the layout"><span class="plate"></span><span class="num">0</span></span>`;
+  return (
+    stop +
+    orientations(layout)
+      .map((o, i) => {
+        const cls = ["key", o, runStart.has(i) && i > 0 ? "run-start" : "", opts.cls(i, runOf[i])].join(" ");
+        return `<button type="button" class="${cls}" ${opts.attr(i)} aria-label="${opts.label(i, o)}"><span class="plate"></span><span class="num">${i + 1}</span></button>`;
+      })
+      .join("")
+  );
 }
 
 function render() {
@@ -455,6 +468,18 @@ function bind() {
     } else if (t.id === "fit") {
       fitToBoard();
       render();
+    } else if (t.dataset.tkey) {
+      toggleDone([+t.dataset.tkey]);
+    } else if (t.dataset.trun) {
+      toggleRun(+t.dataset.trun);
+    } else if (t.id === "transfer") {
+      openTransfer();
+    } else if (t.id === "transfer-close" || t.id === "transfer-finish") {
+      $("#transfer-view").close();
+    } else if (t.id === "transfer-reset") {
+      transfer.done.clear();
+      saveTransfer();
+      renderTransfer();
     } else if (t.id === "print") {
       renderPrint();
       window.print();
@@ -480,6 +505,108 @@ function bind() {
     renderBox();
   });
   $("#explode").addEventListener("click", toggleExplode);
+}
+
+// ---------- Transfer ----------
+// A checklist for setting the keys on the jig: the same top-down view, but
+// tapping a key marks it done instead of flipping it. Progress is kept per
+// layout in localStorage, so a reload or a closed tab doesn't lose it.
+const transfer = { done: new Set(), wakeLock: null };
+const transferStorageKey = () => `box-jointer:transfer:${state.layout.join(".")}`;
+
+function saveTransfer() {
+  try {
+    localStorage.setItem(transferStorageKey(), JSON.stringify([...transfer.done]));
+  } catch {
+    // Private mode or full storage: progress just isn't kept.
+  }
+}
+
+function loadTransfer() {
+  let saved = [];
+  try {
+    saved = JSON.parse(localStorage.getItem(transferStorageKey()) || "[]");
+  } catch {
+    saved = [];
+  }
+  const total = sum(state.layout);
+  transfer.done = new Set(saved.filter((i) => Number.isInteger(i) && i >= 0 && i < total));
+}
+
+// runKeys returns the key indexes of run r.
+function runKeys(r) {
+  const start = sum(state.layout.slice(0, r));
+  return Array.from({ length: state.layout[r] }, (_, j) => start + j);
+}
+
+function toggleDone(keys) {
+  const allDone = keys.every((k) => transfer.done.has(k));
+  for (const k of keys) {
+    if (allDone) transfer.done.delete(k);
+    else transfer.done.add(k);
+  }
+  saveTransfer();
+  renderTransfer();
+}
+
+function toggleRun(r) {
+  toggleDone(runKeys(r));
+}
+
+function renderTransfer() {
+  const total = sum(state.layout);
+  const n = transfer.done.size;
+  $("#transfer-progress").textContent = n === total ? `All ${total} keys set ✓` : `${n} of ${total} keys set`;
+  $("#transfer-bar").style.width = `${total ? (100 * n) / total : 0}%`;
+
+  const strip = $("#transfer-keys");
+  const scroll = strip.scrollLeft;
+  strip.innerHTML = keyStripHTML(state.layout, {
+    attr: (i) => `data-tkey="${i}" aria-pressed="${transfer.done.has(i)}"`,
+    label: (i, o) => `Key ${i + 1}: face ${faceText(o)}${transfer.done.has(i) ? ", done" : ""}`,
+    cls: (i) => (transfer.done.has(i) ? "done" : ""),
+  });
+  strip.scrollLeft = scroll;
+
+  $("#transfer-runs").innerHTML = keyRanges(state.layout)
+    .map(({ from, to, o }, r) => {
+      const done = runKeys(r).every((k) => transfer.done.has(k));
+      const keys = from === to ? `Key ${from}` : `Keys ${from}–${to}`;
+      return `<li><button type="button" data-trun="${r}" aria-pressed="${done}">
+        <span>${keys} <small>· ${to - from + 1} keys</small><br>Face ${faceText(o)}</span>
+        <span class="check" aria-hidden="true">${done ? "✓" : "○"}</span></button></li>`;
+    })
+    .join("");
+}
+
+// scrollToNext brings the first key that isn't done into view.
+function scrollToNext() {
+  const total = sum(state.layout);
+  let next = 0;
+  while (next < total && transfer.done.has(next)) next++;
+  const el = $(`#transfer-keys [data-tkey="${Math.min(next, total - 1)}"]`);
+  if (el) el.scrollIntoView({ inline: "center", block: "nearest" });
+}
+
+async function openTransfer() {
+  loadTransfer();
+  renderTransfer();
+  const dlg = $("#transfer-view");
+  dlg.showModal();
+  scrollToNext();
+  // Keep the screen on while working at the jig, where supported.
+  try {
+    transfer.wakeLock = await navigator.wakeLock?.request("screen");
+  } catch {
+    transfer.wakeLock = null;
+  }
+}
+
+function bindTransfer() {
+  $("#transfer-view").addEventListener("close", () => {
+    transfer.wakeLock?.release();
+    transfer.wakeLock = null;
+  });
 }
 
 // ---------- 3D preview ----------
@@ -593,6 +720,7 @@ async function init() {
   $("#box-thickness").value = units.input(state.box.thickness);
   renderBlades();
   bind();
+  bindTransfer();
   await loadPlan();
 }
 

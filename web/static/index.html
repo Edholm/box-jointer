@@ -70,6 +70,8 @@
       <button id="add-run" type="button">Add run</button>
       <button id="fit" type="button">Fit to board</button>
     </div>
+    <p class="print-link"><button id="print" type="button" class="link">Print template</button>
+      <span>(or use your browser's print)</span></p>
   </section>
 
   <section class="card" aria-labelledby="box-h">
@@ -95,9 +97,27 @@
   </section>
 
   <div class="actions">
-    <button id="print" type="button" class="primary">Print template</button>
+    <button id="transfer" type="button" class="primary">Transfer to jig</button>
   </div>
 </main>
+
+<dialog id="transfer-view" class="transfer" aria-labelledby="transfer-h">
+  <header class="transfer-head">
+    <h2 id="transfer-h">Transfer to jig</h2>
+    <button id="transfer-close" type="button" aria-label="Close">✕</button>
+  </header>
+  <p id="transfer-progress" class="progress" aria-live="polite"></p>
+  <div class="progress-bar" aria-hidden="true"><span id="transfer-bar"></span></div>
+  <p class="hint">Set each key on the jig, then tap it here to mark it done. Tap a run below to mark all of its keys.</p>
+  <p class="side-label" aria-hidden="true">↑ Table side</p>
+  <div id="transfer-keys" class="keys big" role="group" aria-label="Keys to set"></div>
+  <p class="side-label" aria-hidden="true">↓ Your side</p>
+  <ol id="transfer-runs" class="transfer-runs"></ol>
+  <div class="row">
+    <button id="transfer-reset" type="button">Start over</button>
+    <button id="transfer-finish" type="button" class="primary">Close</button>
+  </div>
+</dialog>
 
 <section id="print-view" aria-hidden="true"></section>
 </body>
