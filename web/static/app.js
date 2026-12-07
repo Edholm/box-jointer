@@ -1,0 +1,495 @@
+"use strict";
+
+// Box Jointer UI. Layout rules mirror internal/jig (the reference
+// implementation); suggestions and width recommendations come from the API.
+
+const $ = (sel) => document.querySelector(sel);
+
+// ---------- Units ----------
+// All length formatting goes through here so an imperial toggle can be added
+// later without touching the rest of the UI.
+const units = {
+  label: "mm",
+  // Approximate length: keys vary slightly, so round to 0.5 mm.
+  len(mm) {
+    const r = Math.round(mm * 2) / 2;
+    return `≈${trim(r.toFixed(1))} mm`;
+  },
+  delta(mm) {
+    const r = Math.round(mm * 10) / 10;
+    if (r === 0) return "±0 mm";
+    return `${r > 0 ? "+" : "−"}${trim(Math.abs(r).toFixed(1))} mm`;
+  },
+  // Value for the width input.
+  input(mm) {
+    return trim((Math.round(mm * 10) / 10).toFixed(1));
+  },
+};
+const trim = (s) => s.replace(/\.0$/, "");
+
+// ---------- State ----------
+let cfg = null;
+const state = {
+  width: 150,
+  blade: "1-8",
+  layout: [],
+  plan: null,
+};
+
+const minRun = () => cfg.blades.find((b) => b.id === state.blade).minRun;
+const sum = (l) => l.reduce((a, b) => a + b, 0);
+const keysToMM = (k) => k * cfg.keyPitchMM;
+
+// ---------- Layout logic (mirrors internal/jig) ----------
+const TOWARD = "toward";
+const AWAY = "away";
+const runOrientation = (i) => (i % 2 === 0 ? TOWARD : AWAY);
+
+// orientations returns the orientation of every key, key 0 first.
+function orientations(layout) {
+  const out = [];
+  layout.forEach((r, i) => {
+    for (let j = 0; j < r; j++) out.push(runOrientation(i));
+  });
+  return out;
+}
+
+// fromOrientations rebuilds runs from per-key orientations. Key 0 is always
+// toward, so the first run is toward.
+function fromOrientations(o) {
+  const runs = [];
+  let cur = TOWARD;
+  let n = 0;
+  for (const k of o) {
+    if (k === cur) {
+      n++;
+    } else {
+      runs.push(n);
+      cur = k;
+      n = 1;
+    }
+  }
+  runs.push(n);
+  return runs;
+}
+
+function validate(layout) {
+  const errors = [];
+  const shortRuns = new Set();
+  const warnings = [];
+  if (layout.length < 2) errors.push("A box joint needs at least two runs.");
+  const total = sum(layout);
+  if (total > cfg.maxKeys) {
+    errors.push(`The layout is ${total} keys; the template holds ${cfg.maxKeys} (${units.len(keysToMM(cfg.maxKeys))}).`);
+  }
+  layout.forEach((r, i) => {
+    if (r < minRun()) shortRuns.add(i);
+  });
+  if (shortRuns.size) {
+    const blade = cfg.blades.find((b) => b.id === state.blade).name;
+    errors.push(`With a ${blade} blade every finger and socket needs at least ${minRun()} keys.`);
+  }
+  const boardKeys = state.plan?.keys;
+  if (boardKeys && total !== boardKeys && total <= cfg.maxKeys) {
+    const diff = total - boardKeys;
+    warnings.push(
+      `The layout is ${total} keys (${units.len(keysToMM(total))}), the board is ${boardKeys}. ` +
+        `The last ${diff > 0 ? "run is cut short" : "run gets extra width"} by ${units.len(keysToMM(Math.abs(diff)))}.`,
+    );
+  }
+  return { errors, warnings, shortRuns };
+}
+
+// ---------- SVG drawing ----------
+const FINGER_H = 8;
+const BODY_H = 10;
+
+// boardSVG draws one board end. cut is TOWARD for board A, AWAY for board B.
+// With physical=true the SVG is sized in mm for 1:1 printing.
+function boardSVG(layout, cut, { physical = false, labels = true } = {}) {
+  const p = cfg.keyPitchMM;
+  const W = keysToMM(sum(layout));
+  const H = FINGER_H + BODY_H;
+  let d = `M0 ${H}`;
+  let x = 0;
+  const texts = [];
+  layout.forEach((r, i) => {
+    const w = r * p;
+    const y = runOrientation(i) === cut ? 0 : FINGER_H;
+    d += ` L${x} ${y} L${x + w} ${y}`;
+    if (labels) {
+      texts.push(`<text x="${x + w / 2}" y="${FINGER_H + BODY_H / 2 + 1.2}" text-anchor="middle" font-size="3.2" fill="currentColor">${r}</text>`);
+    }
+    x += w;
+  });
+  d += ` L${W} ${H} Z`;
+  const size = physical ? `width="${W + 4}mm" height="${H + 4}mm"` : "";
+  return `<svg viewBox="-2 -2 ${W + 4} ${H + 4}" ${size} role="img" aria-label="Board ${cut === TOWARD ? "A" : "B"}">
+    <path class="board-outline" d="${d}"/>
+    <polygon class="board-ref" points="0,${H} -1.8,${H + 1.8} 1.8,${H + 1.8}"/>
+    ${texts.join("")}
+  </svg>`;
+}
+
+// keyStripSVG draws the template keys at 1:1 for printing.
+function keyStripSVG(layout) {
+  const p = cfg.keyPitchMM;
+  const o = orientations(layout);
+  const H = 9;
+  const W = o.length * p;
+  const runStarts = new Set();
+  let acc = 0;
+  layout.forEach((r) => {
+    runStarts.add(acc);
+    acc += r;
+  });
+  let body = "";
+  o.forEach((k, i) => {
+    const x = i * p;
+    const fill = k === AWAY ? "#222" : "#fff";
+    body += `<rect x="${x}" y="0" width="${p}" height="${H}" fill="${fill}" stroke="#777" stroke-width=".15"/>`;
+    if (i === 0) {
+      body += `<text x="${x + p / 2}" y="${H / 2 + 1}" text-anchor="middle" font-size="2.6" fill="#000">R</text>`;
+    }
+    if (runStarts.has(i) && i > 0) {
+      body += `<line x1="${x}" y1="-1.5" x2="${x}" y2="${H + 1.5}" stroke="#b5561c" stroke-width=".5"/>`;
+    }
+    if (i % 5 === 0) {
+      body += `<text x="${x + p / 2}" y="${H + 3.6}" text-anchor="middle" font-size="2.6" fill="#000">${i}</text>`;
+    }
+  });
+  return `<svg viewBox="-1 -2 ${W + 2} ${H + 6}" width="${W + 2}mm" height="${H + 6}mm">${body}</svg>`;
+}
+
+function rulerSVG(mm = 50) {
+  let ticks = "";
+  for (let i = 0; i <= mm; i += 1) {
+    const h = i % 10 === 0 ? 4 : i % 5 === 0 ? 3 : 1.8;
+    ticks += `<line x1="${i}" y1="0" x2="${i}" y2="${h}" stroke="#000" stroke-width=".15"/>`;
+    if (i % 10 === 0) ticks += `<text x="${i}" y="7.5" text-anchor="middle" font-size="2.8">${i}</text>`;
+  }
+  return `<svg viewBox="-2 -1 ${mm + 4} 10" width="${mm + 4}mm" height="10mm">
+    <line x1="0" y1="0" x2="${mm}" y2="0" stroke="#000" stroke-width=".2"/>${ticks}</svg>`;
+}
+
+// ---------- Rendering ----------
+function renderBlades() {
+  $("#blades").innerHTML = cfg.blades
+    .map((b) => `<button type="button" role="radio" data-blade="${b.id}" aria-checked="${b.id === state.blade}">${b.name}</button>`)
+    .join("");
+}
+
+function widthChips(opts, label) {
+  if (!opts.length) return "";
+  const chips = opts
+    .map((o) => `<button type="button" class="chip" data-width="${units.input(o.widthMM)}">${units.len(o.widthMM)}<small>${o.keys} keys · ${units.delta(o.deltaMM)}</small></button>`)
+    .join("");
+  return `<p>${label}</p><div class="chips">${chips}</div>`;
+}
+
+function renderStatus() {
+  const plan = state.plan;
+  const el = $("#width-status");
+  if (!plan) {
+    el.innerHTML = "";
+    return;
+  }
+  let html = "";
+  if (!plan.fits) {
+    const minK = 2 * minRun();
+    html += `<p class="bad">The jig cuts boards from ${units.len(keysToMM(minK))} to ${units.len(keysToMM(cfg.maxKeys))} with this blade.</p>`;
+  } else if (plan.aligned) {
+    html += `<p>✓ Lines up with the keys: <strong>${plan.keys} keys</strong>.</p>`;
+  } else {
+    html += `<p>${plan.keys} keys, ${units.delta(keysToMM(plan.keys) - plan.requestedMM)} off the key grid.</p>`;
+    html += widthChips(plan.widths, "For full-width edge fingers, use:");
+  }
+  // Note widths already offered above instead of repeating them.
+  const shown = new Set(plan.aligned ? [plan.keys] : plan.widths.map((o) => o.keys));
+  const equalShown = plan.equalWidths.filter((o) => shown.has(o.keys)).map((o) => o.keys);
+  const equal = plan.equalWidths.filter((o) => !shown.has(o.keys));
+  if (equalShown.length) {
+    html += `<p class="hint">${equalShown.map((k) => `${k} keys`).join(" and ")} also ${equalShown.length > 1 ? "split" : "splits"} into perfectly equal fingers.</p>`;
+  }
+  html += widthChips(equal, "For perfectly equal fingers:");
+  el.innerHTML = html;
+}
+
+function renderSuggestions() {
+  const el = $("#suggestions");
+  const list = state.plan?.suggestions ?? [];
+  if (!list.length) {
+    el.innerHTML = `<p class="empty">Enter a width the jig can cut to see suggestions.</p>`;
+    return;
+  }
+  const cur = state.layout.join(".");
+  el.innerHTML = list
+    .map((l, i) => {
+      const median = [...l].sort((a, b) => a - b)[Math.floor(l.length / 2)];
+      const finger = units.len(keysToMM(median));
+      return `<button type="button" class="suggestion" data-suggestion="${i}" aria-pressed="${l.join(".") === cur}">
+        ${boardSVG(l, TOWARD, { labels: false })}
+        <span>${l.length} runs<br><small>fingers ${finger}</small></span>
+      </button>`;
+    })
+    .join("");
+}
+
+function renderEditor() {
+  const { errors, warnings, shortRuns } = validate(state.layout);
+  $("#issues").innerHTML =
+    errors.map((e) => `<p class="error">${e}</p>`).join("") + warnings.map((w) => `<p class="warn">${w}</p>`).join("");
+
+  if (state.layout.length) {
+    $("#board-a").innerHTML = `<p class="board-label">Board A · cut with the template facing you</p>${boardSVG(state.layout, TOWARD)}`;
+    $("#board-b").innerHTML = `<p class="board-label">Board B · cut with the template facing the table</p>${boardSVG(state.layout, AWAY)}`;
+  } else {
+    $("#board-a").innerHTML = "";
+    $("#board-b").innerHTML = "";
+  }
+
+  // Key strip.
+  const strip = $("#keys");
+  const scroll = strip.scrollLeft;
+  const runOf = [];
+  const runStart = new Set();
+  let acc = 0;
+  state.layout.forEach((r, i) => {
+    runStart.add(acc);
+    for (let j = 0; j < r; j++) runOf.push(i);
+    acc += r;
+  });
+  strip.innerHTML = orientations(state.layout)
+    .map((o, k) => {
+      const cls = ["key", o, k === 0 ? "fixed" : "", runStart.has(k) && k > 0 ? "run-start" : "", shortRuns.has(runOf[k]) ? "short" : ""].join(" ");
+      const label = k === 0 ? "Key 0, fence reference, fixed, faces you" : `Key ${k}, faces ${o === TOWARD ? "you" : "the table"}`;
+      return `<button type="button" class="${cls}" data-key="${k}" aria-label="${label}" ${k === 0 ? "disabled" : ""}>${k}</button>`;
+    })
+    .join("");
+  strip.scrollLeft = scroll;
+
+  // Run list.
+  $("#runs").innerHTML = state.layout
+    .map((r, i) => {
+      const a = runOrientation(i) === TOWARD;
+      return `<li class="${shortRuns.has(i) ? "short" : ""}">
+        <span class="run-name">${a ? "A finger" : "B finger"} · ${units.len(keysToMM(r))}
+          <small>${i === 0 ? "includes fixed key 0 · " : ""}faces ${a ? "you" : "the table"}</small></span>
+        <span class="stepper">
+          <button type="button" data-run="${i}" data-step="-1" aria-label="Remove a key from run ${i + 1}" ${i === 0 && r <= 1 ? "disabled" : ""}>−</button>
+          <output>${r}</output>
+          <button type="button" data-run="${i}" data-step="1" aria-label="Add a key to run ${i + 1}" ${sum(state.layout) >= cfg.maxKeys ? "disabled" : ""}>+</button>
+        </span>
+      </li>`;
+    })
+    .join("");
+  $("#add-run").disabled = sum(state.layout) + minRun() > cfg.maxKeys;
+  $("#fit").disabled = !state.plan?.fits || sum(state.layout) === state.plan.keys;
+  $("#print").disabled = errors.length > 0 || !state.layout.length;
+}
+
+function render() {
+  renderStatus();
+  renderSuggestions();
+  renderEditor();
+  syncURL();
+}
+
+// ---------- Print ----------
+function keyRanges(layout) {
+  // Groups adjustable keys (1..n-1) by run.
+  const out = [];
+  let k = 0;
+  layout.forEach((r, i) => {
+    const from = i === 0 ? 1 : k;
+    const to = k + r - 1;
+    if (to >= from) out.push({ from, to, o: runOrientation(i) });
+    k += r;
+  });
+  return out;
+}
+
+function renderPrint() {
+  const l = state.layout;
+  const total = sum(l);
+  const blade = cfg.blades.find((b) => b.id === state.blade);
+  const rows = keyRanges(l)
+    .map(({ from, to, o }) => {
+      const keys = from === to ? `${from}` : `${from}–${to}`;
+      return `<tr><td>${keys}</td><td>${to - from + 1}</td><td>${o === TOWARD ? "Toward you (A)" : "Toward the table (B) ■"}</td></tr>`;
+    })
+    .join("");
+  $("#print-view").innerHTML = `
+    <h1>Adjusta-Joint template</h1>
+    <p class="meta">Board width ${units.len(keysToMM(total))} (${total} keys incl. fixed key 0) · ${blade.name} blade and stylus · ${l.length} runs: ${l.join("-")}</p>
+    <section>
+      <h2>Template keys (1:1)</h2>
+      <div class="strip">${keyStripSVG(l)}</div>
+      <p class="note">■ faces the table (B) · □ faces you (A) · R is fixed key 0. Key width ≈${cfg.keyPitchMM.toFixed(2)} mm; small differences add up across the template.</p>
+    </section>
+    <section>
+      <h2>Boards (1:1, reference edge ▲ at the fence)</h2>
+      <div class="pboard"><p>Board A: cut with the template facing you</p>${boardSVG(l, TOWARD, { physical: true })}</div>
+      <div class="pboard"><p>Board B: cut with the template facing the table</p>${boardSVG(l, AWAY, { physical: true })}</div>
+    </section>
+    <div class="cols">
+      <section>
+        <h2>Key settings</h2>
+        <p class="note">Key 0 is the fixed Fence Reference Key.${total < cfg.maxKeys ? ` Keys after ${total - 1} are past the board and don't matter.` : ""}</p>
+        <table><thead><tr><th>Keys</th><th>Count</th><th>Flip to face</th></tr></thead><tbody>${rows}</tbody></table>
+      </section>
+      <section>
+        <h2>Scale check</h2>
+        <div class="scale">${rulerSVG(50)}</div>
+        <p class="note">This line should measure exactly 50 mm. If it doesn't, print at 100% / "actual size".</p>
+      </section>
+    </div>`;
+}
+
+// ---------- URL state ----------
+function syncURL() {
+  const q = new URLSearchParams({ w: units.input(state.width), b: state.blade });
+  if (state.layout.length) q.set("l", state.layout.join("."));
+  history.replaceState(null, "", `?${q}`);
+}
+
+function readURL() {
+  const q = new URLSearchParams(location.search);
+  const w = parseFloat(q.get("w"));
+  if (w > 0) state.width = w;
+  if (cfg.blades.some((b) => b.id === q.get("b"))) state.blade = q.get("b");
+  const l = (q.get("l") || "").split(".").map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  if (l.length) state.layout = l;
+}
+
+// ---------- API ----------
+let planReq = 0;
+async function loadPlan() {
+  const id = ++planReq;
+  const q = new URLSearchParams({ width: state.width, blade: state.blade });
+  let plan = null;
+  try {
+    const res = await fetch(`/api/plan?${q}`);
+    if (res.ok) plan = await res.json();
+  } catch (err) {
+    console.error(err);
+  }
+  if (id !== planReq) return; // a newer request is in flight
+  state.plan = plan;
+  // Keep the current layout while it still matches the board; otherwise pick
+  // a middle-of-the-road suggestion.
+  if (plan?.fits && plan.suggestions.length) {
+    const ok = sum(state.layout) === plan.keys && validate(state.layout).errors.length === 0;
+    if (!ok) state.layout = [...plan.suggestions[Math.floor(plan.suggestions.length / 2)]];
+  }
+  render();
+}
+
+// ---------- Events ----------
+let widthTimer;
+function setWidth(mm, { immediate = false } = {}) {
+  state.width = mm;
+  clearTimeout(widthTimer);
+  if (immediate) loadPlan();
+  else widthTimer = setTimeout(loadPlan, 300);
+}
+
+function bind() {
+  const input = $("#width");
+  input.addEventListener("input", () => {
+    const v = parseFloat(input.value.replace(",", "."));
+    if (v > 0) setWidth(v);
+  });
+
+  document.addEventListener("click", (e) => {
+    const t = e.target.closest("button");
+    if (!t) return;
+    if (t.dataset.blade) {
+      state.blade = t.dataset.blade;
+      renderBlades();
+      loadPlan();
+    } else if (t.dataset.width) {
+      input.value = t.dataset.width;
+      setWidth(parseFloat(t.dataset.width), { immediate: true });
+    } else if (t.dataset.suggestion) {
+      state.layout = [...state.plan.suggestions[+t.dataset.suggestion]];
+      render();
+    } else if (t.dataset.key) {
+      const o = orientations(state.layout);
+      const k = +t.dataset.key;
+      if (k === 0) return;
+      o[k] = o[k] === TOWARD ? AWAY : TOWARD;
+      state.layout = fromOrientations(o);
+      render();
+    } else if (t.dataset.run) {
+      changeRun(+t.dataset.run, +t.dataset.step);
+      render();
+    } else if (t.id === "add-run") {
+      state.layout = [...state.layout, minRun()];
+      render();
+    } else if (t.id === "fit") {
+      fitToBoard();
+      render();
+    } else if (t.id === "print") {
+      renderPrint();
+      window.print();
+    }
+  });
+
+  window.addEventListener("beforeprint", renderPrint);
+}
+
+// changeRun grows or shrinks run i. A run shrunk to zero disappears and its
+// neighbours merge, keeping runs alternating.
+function changeRun(i, step) {
+  const l = [...state.layout];
+  l[i] += step;
+  if (i === 0 && l[0] < 1) return;
+  if (l[i] <= 0) {
+    if (i === l.length - 1) {
+      l.pop();
+    } else {
+      const merged = l[i - 1] + l[i + 1];
+      l.splice(i - 1, 3, merged);
+    }
+  }
+  if (sum(l) > cfg.maxKeys) return;
+  state.layout = l;
+}
+
+// fitToBoard adjusts the last run so the layout matches the board width.
+function fitToBoard() {
+  const target = state.plan.keys;
+  const l = [...state.layout];
+  let diff = target - sum(l);
+  while (diff !== 0 && l.length) {
+    const last = l.length - 1;
+    if (diff > 0) {
+      l[last] += diff;
+      diff = 0;
+    } else {
+      const take = Math.min(-diff, l[last]);
+      l[last] -= take;
+      diff += take;
+      if (l[last] === 0) l.pop();
+    }
+  }
+  state.layout = l;
+}
+
+// ---------- Init ----------
+async function init() {
+  try {
+    cfg = await (await fetch("/api/config")).json();
+  } catch (err) {
+    $("#width-status").innerHTML = `<p class="bad">Could not reach the server.</p>`;
+    return;
+  }
+  readURL();
+  $("#width").value = units.input(state.width);
+  renderBlades();
+  bind();
+  await loadPlan();
+}
+
+init();

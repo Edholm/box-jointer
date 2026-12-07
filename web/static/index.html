@@ -2,11 +2,62 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <title>Box Jointer</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
 </head>
 <body>
-<h1>Box Jointer</h1>
-<p>UI coming soon. API: <a href="/api/config">/api/config</a>, <a href="/api/plan?width=150">/api/plan?width=150</a></p>
+<header class="top">
+  <h1>Box Jointer</h1>
+  <p class="sub">Layouts for the Woodpeckers Adjusta-Joint</p>
+</header>
+
+<main id="app">
+  <section class="card" aria-labelledby="board-h">
+    <h2 id="board-h">Board</h2>
+    <label class="field">
+      <span>Board width (<span data-unit-label>mm</span>)</span>
+      <input id="width" type="number" inputmode="decimal" min="1" step="0.5" autocomplete="off">
+    </label>
+    <fieldset class="field">
+      <legend>Blade</legend>
+      <div id="blades" class="segmented" role="radiogroup"></div>
+    </fieldset>
+    <div id="width-status" class="status" aria-live="polite"></div>
+  </section>
+
+  <section class="card" aria-labelledby="suggest-h">
+    <h2 id="suggest-h">Suggested layouts</h2>
+    <div id="suggestions" class="suggestions"></div>
+  </section>
+
+  <section class="card" aria-labelledby="edit-h">
+    <h2 id="edit-h">Your layout</h2>
+    <div id="issues" class="issues" aria-live="polite"></div>
+    <figure class="boards">
+      <div id="board-a"></div>
+      <div id="board-b"></div>
+    </figure>
+
+    <h3>Template keys</h3>
+    <p class="hint">Tap a key to flip it. <span class="sw sw-toward"></span> faces you (A) · <span class="sw sw-away"></span> faces the table (B). Key 0 is fixed.</p>
+    <div id="keys" class="keys" role="group" aria-label="Template keys"></div>
+
+    <h3>Runs</h3>
+    <ol id="runs" class="runs"></ol>
+    <div class="row">
+      <button id="add-run" type="button">Add run</button>
+      <button id="fit" type="button">Fit to board</button>
+    </div>
+  </section>
+
+  <div class="actions">
+    <button id="print" type="button" class="primary">Print template</button>
+  </div>
+</main>
+
+<section id="print-view" aria-hidden="true"></section>
 </body>
 </html>

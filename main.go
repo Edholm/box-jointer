@@ -19,11 +19,17 @@ import (
 
 func main() {
 	addr := flag.String("addr", ":8080", "address to listen on")
+	dev := flag.Bool("dev", false, "serve UI files from web/static on disk instead of the embedded copy")
 	flag.Parse()
+
+	static := web.Static()
+	if *dev {
+		static = os.DirFS("web/static")
+	}
 
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           server.New(web.Static()),
+		Handler:           server.New(static),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

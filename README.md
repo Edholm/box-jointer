@@ -62,7 +62,8 @@ Requires Go (see `go.mod`).
 go run .
 ```
 
-Then open http://localhost:8080.
+Then open http://localhost:8080. While working on the UI, `go run . -dev`
+serves `web/static` from disk, so changes show up on reload without a rebuild.
 
 ## Disclaimer
 
