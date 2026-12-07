@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" width="640" height="480">
+  <title>A Go-style gopher cutting box joints with a box joint sled on a table saw</title>
+  <defs>
+    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e2b77a"/>
+      <stop offset="1" stop-color="#c8945a"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d9dee2"/>
+      <stop offset="1" stop-color="#9aa3aa"/>
+    </linearGradient>
+    <clipPath id="aboveTable"><rect x="0" y="0" width="640" height="301"/></clipPath>
+  </defs>
+
+  <!-- Floor and backdrop -->
+  <rect width="640" height="480" fill="#f4efe6"/>
+  <rect y="430" width="640" height="50" fill="#d8cdb9"/>
+
+  <!-- Gopher body (behind the table) -->
+  <g stroke="#000" stroke-width="4" stroke-linejoin="round">
+    <!-- ears -->
+    <ellipse cx="88" cy="118" rx="20" ry="18" fill="#6ad7e5"/>
+    <ellipse cx="88" cy="118" rx="9" ry="8" fill="#000" stroke="none"/>
+    <ellipse cx="232" cy="118" rx="20" ry="18" fill="#6ad7e5"/>
+    <ellipse cx="232" cy="118" rx="9" ry="8" fill="#000" stroke="none"/>
+    <!-- body -->
+    <path d="M80 430 C 70 300, 68 170, 110 120 C 135 92, 185 92, 210 120 C 252 170, 250 300, 240 430 Z" fill="#6ad7e5"/>
+    <!-- feet -->
+    <ellipse cx="115" cy="432" rx="26" ry="10" fill="#f6d2a2"/>
+    <ellipse cx="205" cy="432" rx="26" ry="10" fill="#f6d2a2"/>
+  </g>
+
+  <!-- Hearing protection band and cups -->
+  <path d="M84 150 C 92 70, 228 70, 236 150" fill="none" stroke="#e8542f" stroke-width="9" stroke-linecap="round"/>
+  <g stroke="#000" stroke-width="3">
+    <rect x="68" y="140" width="24" height="40" rx="10" fill="#e8542f"/>
+    <rect x="228" y="140" width="24" height="40" rx="10" fill="#e8542f"/>
+  </g>
+
+  <!-- Eyes behind safety glasses -->
+  <g stroke="#000" stroke-width="4">
+    <circle cx="128" cy="158" r="30" fill="#fff"/>
+    <circle cx="196" cy="158" r="30" fill="#fff"/>
+  </g>
+  <!-- pupils look down at the blade -->
+  <circle cx="142" cy="168" r="10" fill="#000"/>
+  <circle cx="146" cy="164" r="3.5" fill="#fff"/>
+  <circle cx="210" cy="168" r="10" fill="#000"/>
+  <circle cx="214" cy="164" r="3.5" fill="#fff"/>
+  <!-- glasses -->
+  <g fill="#bfe9ff" fill-opacity=".35" stroke="#2b3a42" stroke-width="3">
+    <rect x="92" y="128" width="72" height="60" rx="18"/>
+    <rect x="160" y="128" width="72" height="60" rx="18"/>
+  </g>
+  <path d="M92 150 L 74 148 M232 150 L 250 148" stroke="#2b3a42" stroke-width="3"/>
+
+  <!-- Snout, nose and teeth -->
+  <g stroke="#000" stroke-width="3.5">
+    <ellipse cx="166" cy="212" rx="26" ry="18" fill="#f6d2a2"/>
+    <ellipse cx="166" cy="200" rx="11" ry="7" fill="#000"/>
+    <path d="M158 226 h16 v14 a3 3 0 0 1 -3 3 h-10 a3 3 0 0 1 -3 -3 Z" fill="#fff"/>
+  </g>
+  <path d="M166 226 v17" stroke="#000" stroke-width="2"/>
+
+  <!-- Saw table and cabinet -->
+  <g stroke="#2b3a42" stroke-width="4" stroke-linejoin="round">
+    <rect x="330" y="312" width="200" height="118" fill="#3c6e8f"/>
+    <rect x="320" y="420" width="220" height="14" fill="#2e566f"/>
+    <circle cx="430" cy="384" r="16" fill="#9aa3aa"/>
+    <rect x="418" y="406" width="24" height="10" rx="3" fill="#2e566f"/>
+  </g>
+
+  <!-- Table top -->
+  <rect x="236" y="300" width="380" height="14" fill="url(#steel)" stroke="#2b3a42" stroke-width="4"/>
+  <rect x="236" y="314" width="380" height="6" fill="#7d868d"/>
+
+  <!-- Box joint sled: base, backer fence, handle and a board clamped on end -->
+  <g stroke="#2b3a42" stroke-width="3" stroke-linejoin="round">
+    <rect x="244" y="286" width="196" height="14" rx="2" fill="#aeb7be"/>
+    <rect x="404" y="168" width="16" height="118" rx="2" fill="url(#wood)" stroke="#7a4f24"/>
+    <rect x="272" y="244" width="10" height="42" rx="3" fill="#2b3a42"/>
+    <ellipse cx="277" cy="244" rx="12" ry="7" fill="#2b3a42"/>
+  </g>
+  <g stroke="#7a4f24" stroke-width="3">
+    <rect x="420" y="150" width="22" height="150" fill="url(#wood)"/>
+  </g>
+  <path d="M426 160 q -3 50 2 100 M435 158 q 4 60 -1 128" fill="none" stroke="#a87442" stroke-width="2"/>
+  <!-- hold-down clamp -->
+  <g stroke="#2b3a42" stroke-width="3" stroke-linejoin="round">
+    <path d="M398 196 h52 v12 h-8 v-4 h-36 v4 h-8 Z" fill="#5b646b"/>
+    <rect x="452" y="194" width="8" height="16" rx="2" fill="#f2b632"/>
+  </g>
+
+  <!-- Blade: only the part above the table shows, about to cut the board's end -->
+  <g clip-path="url(#aboveTable)">
+    <g transform="translate(500 322)">
+      <circle r="58" fill="url(#steel)" stroke="#2b3a42" stroke-width="3"/>
+      <circle r="10" fill="#5b646b"/>
+      <g fill="#2b3a42">
+        <path id="tooth" d="M-4 -58 L 6 -66 L 6 -57 Z"/>
+        <use href="#tooth" transform="rotate(20)"/>
+        <use href="#tooth" transform="rotate(40)"/>
+        <use href="#tooth" transform="rotate(-20)"/>
+        <use href="#tooth" transform="rotate(-40)"/>
+        <use href="#tooth" transform="rotate(60)"/>
+        <use href="#tooth" transform="rotate(-60)"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- Key template on its shelf along the front, with the stylus riding on it -->
+  <rect x="236" y="336" width="332" height="8" rx="2" fill="#5b646b" stroke="#2b3a42" stroke-width="3"/>
+  <g stroke="#2b3a42" stroke-width="2">
+    <rect x="250" y="322" width="10" height="30" rx="1.5" fill="#8d959b"/>
+    <rect x="262" y="330" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="274" y="330" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="286" y="330" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="298" y="322" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="310" y="322" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="322" y="330" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="334" y="330" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="346" y="322" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="358" y="322" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="370" y="330" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="382" y="330" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="394" y="330" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="406" y="322" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="418" y="322" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="430" y="330" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="442" y="330" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="454" y="322" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="466" y="322" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="478" y="330" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="490" y="330" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="502" y="330" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="514" y="322" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="526" y="322" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="538" y="330" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+    <rect x="550" y="330" width="10" height="22" rx="1.5" fill="#e9edf0"/>
+  </g>
+  <path d="M376 300 v18 l 6 8 l 6 -8 v-18" fill="#f2b632" stroke="#2b3a42" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- Arms on the sled handle -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M222 248 C 246 248, 260 254, 274 258 M222 284 C 244 286, 260 280, 274 272" stroke="#000" stroke-width="16"/>
+    <path d="M222 248 C 246 248, 260 254, 274 258 M222 284 C 244 286, 260 280, 274 272" stroke="#6ad7e5" stroke-width="9"/>
+  </g>
+  <g stroke="#000" stroke-width="3">
+    <ellipse cx="277" cy="258" rx="9" ry="8" fill="#f6d2a2"/>
+    <ellipse cx="277" cy="272" rx="9" ry="7" fill="#f6d2a2"/>
+  </g>
+
+  <!-- Sawdust flying off the back of the blade -->
+  <g fill="#d6a868">
+    <circle cx="560" cy="262" r="3"/>
+    <circle cx="572" cy="250" r="2.5"/>
+    <circle cx="584" cy="262" r="2"/>
+    <circle cx="592" cy="242" r="3"/>
+    <circle cx="604" cy="254" r="2"/>
+    <circle cx="614" cy="236" r="2.5"/>
+  </g>
+  <path d="M552 248 q 20 -18 50 -14 M558 236 q 30 -26 70 -20" fill="none" stroke="#c99a5a" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 6"/>
+</svg>

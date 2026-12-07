@@ -1,5 +1,10 @@
 # box-jointer
 
+<p align="center">
+  <img src="docs/gopher-table-saw.svg" width="420"
+       alt="A Go gopher in safety glasses and ear muffs pushing a box joint sled, with a board clamped on end and a row of template keys, toward a table saw blade">
+</p>
+
 A mobile-first web app for planning box joint layouts on the
 **Woodpeckers Adjusta-Joint** box joint sled. Live at
 https://boxjoints.edholm.dev.
@@ -106,3 +111,6 @@ runs the image with a health check (`box-jointer healthcheck`).
 
 This is an independent project with no affiliation to Woodpeckers. Always
 follow the jig's own manual.
+
+The gopher is drawn after the Go gopher, designed by Renée French and
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
