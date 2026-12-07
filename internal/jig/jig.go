@@ -1,0 +1,173 @@
+// Package jig models the Woodpeckers Adjusta-Joint template and box joint
+// layouts for it.
+//
+// All layout math is done in whole keys. Lengths (mm) are only for input and
+// display. The left-most key, the Fence Reference Key, is fixed and always
+// faces the user. It is key 0 and counts towards the first run of a layout.
+// Keys 1..AdjustableKeys can each be flipped Toward or Away.
+package jig
+
+import (
+	"errors"
+	"fmt"
+	"math"
+)
+
+const (
+	// AdjustableKeys is the number of flippable keys on the template.
+	AdjustableKeys = 62
+	// MaxKeys is the widest layout: the fixed reference key plus all
+	// adjustable keys.
+	MaxKeys = AdjustableKeys + 1
+	// KeyPitchMM is the measured width of one key (207.12 mm / 62).
+	KeyPitchMM = 207.12 / AdjustableKeys
+	// AlignToleranceMM is how far a width may be off a whole key and still
+	// count as aligned.
+	AlignToleranceMM = 0.25
+)
+
+// Blade is a supported flat-top blade (and matching stylus) thickness.
+type Blade int
+
+const (
+	Blade1_8  Blade = iota // 1/8"
+	Blade3_16              // 3/16"
+	Blade1_4               // 1/4"
+)
+
+func (b Blade) String() string {
+	switch b {
+	case Blade1_8:
+		return `1/8"`
+	case Blade3_16:
+		return `3/16"`
+	case Blade1_4:
+		return `1/4"`
+	}
+	return fmt.Sprintf("Blade(%d)", int(b))
+}
+
+// MinRun is the minimum number of keys per finger (and therefore per socket,
+// since a socket on one board is a finger on the other).
+func (b Blade) MinRun() int {
+	if b == Blade1_4 {
+		return 3
+	}
+	return 2
+}
+
+// Orientation is which way a key faces.
+type Orientation int
+
+const (
+	// Toward faces the user: cut "A". Toward keys are fingers on board A.
+	Toward Orientation = iota
+	// Away faces the sliding table: cut "B". Away keys are fingers on board B.
+	Away
+)
+
+func (o Orientation) String() string {
+	if o == Away {
+		return "away"
+	}
+	return "toward"
+}
+
+// Layout is a run-length list of alternating key runs, starting at the
+// reference edge with a Toward run that includes the fixed key 0.
+type Layout []int
+
+// Keys is the total number of keys the layout spans, including key 0.
+func (l Layout) Keys() int {
+	n := 0
+	for _, r := range l {
+		n += r
+	}
+	return n
+}
+
+// RunOrientation reports the orientation of run i.
+func RunOrientation(i int) Orientation {
+	if i%2 == 0 {
+		return Toward
+	}
+	return Away
+}
+
+// Validation errors.
+var (
+	ErrTooFewRuns  = errors.New("a box joint needs at least two runs")
+	ErrTooWide     = fmt.Errorf("layout is wider than the template (%d keys)", MaxKeys)
+	ErrRunTooShort = errors.New("run is shorter than the blade allows")
+)
+
+// RunError reports a run that breaks the minimum width.
+type RunError struct {
+	Index, Keys, Min int
+}
+
+func (e *RunError) Error() string {
+	return fmt.Sprintf("run %d is %d keys, minimum is %d", e.Index+1, e.Keys, e.Min)
+}
+
+func (e *RunError) Unwrap() error { return ErrRunTooShort }
+
+// Validate checks the layout against the jig's limits for the given blade.
+func (l Layout) Validate(b Blade) error {
+	if len(l) < 2 {
+		return ErrTooFewRuns
+	}
+	if l.Keys() > MaxKeys {
+		return ErrTooWide
+	}
+	for i, r := range l {
+		if r < b.MinRun() {
+			return &RunError{Index: i, Keys: r, Min: b.MinRun()}
+		}
+	}
+	return nil
+}
+
+// Template returns the orientation of each adjustable key, index 0 being
+// key 1. Keys beyond the layout are reported as Toward; they are past the
+// board's edge and don't matter.
+func (l Layout) Template() [AdjustableKeys]Orientation {
+	var t [AdjustableKeys]Orientation
+	key := 0 // key 0 is the fixed reference key
+	for i, r := range l {
+		for j := 0; j < r; j++ {
+			if key > 0 && key <= AdjustableKeys {
+				t[key-1] = RunOrientation(i)
+			}
+			key++
+		}
+	}
+	return t
+}
+
+// Segment is one finger or socket on a board.
+type Segment struct {
+	Keys   int
+	Finger bool
+}
+
+// Board returns the fingers and sockets of board A or B, from the reference
+// edge. Both boards share the run order; only finger/socket swaps.
+func (l Layout) Board(cut Orientation) []Segment {
+	s := make([]Segment, len(l))
+	for i, r := range l {
+		s[i] = Segment{Keys: r, Finger: RunOrientation(i) == cut}
+	}
+	return s
+}
+
+// KeysToMM converts a key count to an approximate length in mm.
+func KeysToMM(keys int) float64 { return float64(keys) * KeyPitchMM }
+
+// MMToKeys converts a length to the nearest whole number of keys.
+func MMToKeys(mm float64) int { return int(math.Round(mm / KeyPitchMM)) }
+
+// IsAligned reports whether mm is within AlignToleranceMM of a whole key.
+func IsAligned(mm float64) bool {
+	return math.Abs(mm-KeysToMM(MMToKeys(mm))) <= AlignToleranceMM
+}
