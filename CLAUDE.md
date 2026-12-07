@@ -1,0 +1,94 @@
+# CLAUDE.md
+
+Guidance for working in this repo. See [README.md](README.md) for the user-facing
+description and a summary of how the jig works.
+
+## What this is
+
+A Go web app for planning box joint layouts on the Woodpeckers Adjusta-Joint.
+The user gives a board width. The app suggests layouts, lets the user edit a
+custom layout on a phone, and prints a key-by-key template for setting up the
+jig.
+
+The owner's manual (`Woodpeckers_AdjustA-Joint-Instructions_*.pdf`) may be in
+the repo root for reference. It is copyrighted and gitignored, so **never
+commit it**. Setting up the template is covered in its section 5 (p. 8–9).
+
+## Stack and conventions
+
+- Go standard library only unless there's a strong reason (`net/http`,
+  `html/template`, `embed`). Static assets are embedded with `//go:embed` so the
+  output is a single binary.
+- Frontend: plain HTML, CSS and vanilla JS. No build step. The layout is drawn
+  as SVG.
+- **Mobile-first**: design for a narrow touch screen first, with 44px minimum
+  touch targets and no hover-only interactions.
+- **Units**: the UI defaults to **metric (mm)**. Keep every unit conversion in
+  one formatting function so an imperial toggle (fractions such as 1-3/8") can
+  be added later. Never hard-code "mm" in templates.
+- **Print**: use `@media print` CSS. Anything drawn to scale uses physical units
+  and has a scale-check ruler on the page.
+- Run `gofmt`, `go vet ./...` and `go test ./...` before committing.
+
+## Domain model
+
+Put the jig rules in one `jig` package with named constants. All layout math
+uses integer **key counts**; convert to length only for display.
+
+- **Key**: the template has 64 keys: **62 adjustable keys** with **one fixed
+  key at each end**. Each adjustable key is either `Toward` (faces the user, the
+  "A" side) or `Away` (faces the sliding table, the "B" side). Number the
+  adjustable keys 1–62 from the fence (left) end. The printed chart covers only
+  these 62.
+- **Fence Reference Key**: the fixed key at the left end, always `Toward`. Think
+  of it as key 0. It lines up with the board's reference edge and **counts
+  towards the first run**. (The owner believes this from looking at the jig;
+  the manual doesn't state it outright.)
+- **Layout**: an alternating run-length list of segments starting at the
+  reference edge, counted in keys **including key 0**, for example
+  `[3,2,3,2,3]`. The first segment is always `Toward`, so it is key 0 plus
+  keys 1–2.
+- **Boards**: for board B, `Away` keys are fingers and `Toward` keys are
+  sockets. Board A is the inverse, with the same left-to-right order (flip each
+  key; do **not** reverse the order). So board A starts with a finger at the
+  reference edge and board B starts with a socket.
+- **Constraints** (from the manual):
+  - Minimum run length is 2 keys for 1/8" and 3/16" blades and 3 keys for a 1/4"
+    blade. The manual says this "per pin"; it applies to every run, because a
+    socket on one board is a pin on the other.
+  - The first run (`Toward`) also needs that minimum, counting key 0. So at
+    least 1 adjustable key (2 for a 1/4" blade) must face the user after the
+    reference key.
+  - A layout spans at most 63 keys: key 0 plus the 62 adjustable keys.
+  - The board width is snapped to the nearest whole key. Show the leftover
+    (positive or negative) so the user knows how much the last finger is
+    trimmed or extended.
+- **Width recommendation**: when the entered width isn't a whole number of keys
+  (beyond a small tolerance, say 0.25 mm), recommend the nearest aligned widths
+  below and above: `floor(w/KeyPitch)` and `ceil(w/KeyPitch)` keys, converted
+  back to mm. Skip any that break the limits (fewer than 2 runs at the minimum,
+  or more than 63 keys). Optionally also recommend nearby widths that allow a
+  **symmetrical** layout (an odd number of equal runs, so both edges get the
+  same finger). Applying a recommendation is one tap, and the user can always
+  keep their own width. This is pure Go logic with table-driven tests.
+- **Key pitch**: the manual says each key is "slightly wider than 1/8"". On the
+  owner's jig the 62 adjustable keys measure about 207.12 mm together, so use a
+  constant `KeyPitch` of **3.34 mm** (207.12 / 62, about 0.1315"). This matches
+  single keys measured at 3.35–3.40 mm. The maximum layout width is therefore
+  about 210 mm (63 keys). This assumes the fixed keys are the same width as the
+  adjustable ones. Show lengths to 0.5 mm at most and mark them as approximate
+  (≈). Individual keys vary, so never imply 0.01 mm precision. A user-adjustable
+  pitch is a possible later feature.
+- Layout generation (suggestions) and validation are pure Go functions with
+  table-driven tests. The JS may mirror the rules for live editing, but Go is
+  the reference implementation.
+
+## Open questions
+
+- What the right-hand fixed key does. It's assumed to be outside the usable
+  layout.
+- Wider boards: the retail product text claims up to 15" by flipping the board.
+  The manual doesn't describe this, and the Woodpeckers "Add-An-Inch Block"
+  (ADD-1) accessory may be related. Don't support it until it's confirmed.
+- Maximum stock thickness: the retail product text says 2-1/2"; the manual only
+  sets the blade to about 2" for the calibration cut.

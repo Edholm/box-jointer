@@ -1,0 +1,70 @@
+# box-jointer
+
+A mobile-first web app for planning box joint layouts on the
+**Woodpeckers Adjusta-Joint** box joint sled.
+
+Enter your board width, pick one of the suggested layouts or draw your own
+finger by finger, and print a template that shows exactly which way to flip
+each of the jig's 62 adjustable keys.
+
+Measurements are shown in **millimetres by default**. The jig itself is
+imperial (1/8" keys), and an imperial toggle is planned.
+
+## How the Adjusta-Joint works
+
+From the owner's manual (rev. 012226):
+
+- The **template is a row of 64 keys** on a rotating shelf: 62 adjustable keys
+  with a fixed key at each end. Each key is slightly wider than 1/8" (the 62
+  adjustable keys measure about 207 mm, so each key is about 3.34 mm). Each
+  adjustable key is flipped by hand to face **towards
+  you** or **towards the sliding table**. You don't add or remove parts.
+- A **stylus** on the sliding table rides along the template. Where keys block
+  it, the blade can't reach, so that part becomes a finger. Where it can drop
+  into a void, you cut, so that part becomes a socket. Wide sockets are cleared
+  by stepping over about one blade width per pass.
+- **One template makes both boards.** Cut "B" reads the side of the keys that
+  faces the sliding table. For cut "A" you flip the whole template over, so the
+  fingers of one board become the sockets of the other. The left-to-right order
+  stays the same, because both boards are referenced from the same fence edge.
+- **Rules for the layout:**
+  - Each finger needs at least **2 keys** with a 1/8" or 3/16" blade, or
+    **3 keys** with a 1/4" blade. Each socket is a finger on the mating board,
+    so the same minimum applies to sockets.
+  - The left-most key (the **Fence Reference Key**) and the first 2 keys (3 for
+    a 1/4" blade) must face you.
+- **Blades:** a 10" flat-top grind blade that is 1/8", 3/16" or 1/4" thick, with
+  the matching stylus.
+- **Fit:** fine-tuned by turning the tapered stylus. Each click is 0.0015"
+  (about 0.04 mm).
+
+## Features (planned)
+
+- Board width input in mm (inches later), snapped to whole keys.
+- **Width recommendation**: if your width doesn't line up with the keys, the app
+  suggests the nearest widths that do (one narrower, one wider), so the end
+  fingers come out full width. It can also suggest widths that give a
+  symmetrical joint.
+- Blade selection (1/8", 3/16", 1/4"), which sets the minimum finger width.
+- Suggested layouts: equal fingers, wide sockets with narrow fingers, graduated
+  fingers, and so on.
+- An interactive editor that works on a phone: tap or drag to resize fingers on
+  the key grid.
+- A printable template: a key-by-key flip chart (towards you or towards the
+  table) numbered 1–62 from the fence end, a drawing of both boards
+  (A and B), and a scale check.
+
+## Running
+
+Requires Go (see `go.mod`).
+
+```bash
+go run .
+```
+
+Then open http://localhost:8080.
+
+## Disclaimer
+
+This is an independent project with no affiliation to Woodpeckers. Always
+follow the jig's own manual.
