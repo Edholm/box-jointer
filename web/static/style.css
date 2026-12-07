@@ -133,7 +133,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   position: relative;
   flex: 0 0 30px;
   min-width: 30px;
-  height: 92px;
+  height: 72px;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -164,8 +164,10 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   top: 2px; height: 68px;
   background: repeating-linear-gradient(45deg, #b9c0c6 0 4px, #8d959b 4px 6px);
 }
-.key .num { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; line-height: 16px; }
-.key.run-start::after { content: ""; position: absolute; left: -1px; top: 0; bottom: 16px; width: 2px; background: var(--accent); }
+/* The number sits on the shaft line, so nothing below the keys anchors one
+   side and both orientations read as the same length. */
+.key .num { position: absolute; left: 0; right: 0; top: var(--shaft-top); height: var(--shaft-h); line-height: var(--shaft-h); text-align: center; color: #1d2226; font-weight: 600; }
+.key.run-start::after { content: ""; position: absolute; left: -1px; top: 0; bottom: 0; width: 2px; background: var(--accent); }
 .key:disabled { opacity: 1; cursor: default; }
 .key.fixed { cursor: default; }
 .key.short .num { color: var(--bad); font-weight: 700; }
@@ -222,15 +224,17 @@ dialog.transfer::backdrop { background: rgba(0, 0, 0, .6); }
 .progress-bar span { display: block; height: 100%; width: 0; background: var(--ok); transition: width .2s; }
 
 /* Bigger keys for tapping at the jig. */
-.keys.big .key { --shaft-top: 44px; --shaft-h: 16px; flex-basis: 44px; min-width: 44px; height: 132px; font-size: .8rem; }
+.keys.big .key { --shaft-top: 44px; --shaft-h: 16px; flex-basis: 44px; min-width: 44px; height: 104px; font-size: .8rem; }
 .keys.big .key .plate { left: 2px; right: 2px; }
 .keys.big .key.away .plate { top: 2px; height: 74px; }
 .keys.big .key.toward .plate { top: 28px; height: 74px; }
 .keys.big .key.fixed .plate { top: 2px; height: 100px; }
-.keys.big .key .num { line-height: 22px; }
 .key.done .plate { background: linear-gradient(90deg, #8fcf9a, #c9f0cf 40%, #7dbf89); border-color: #2f7a3d; }
-.key.done .plate::after { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; color: #1f5a2b; font-weight: 700; font-size: 1.1rem; }
-.key.done .num { color: var(--ok); font-weight: 700; }
+/* The check goes on the long end, clear of the number on the shaft. */
+.key.done .plate::after { content: "✓"; position: absolute; left: 0; right: 0; height: calc(var(--shaft-top) - 2px); display: grid; place-items: center; color: #1f5a2b; font-weight: 700; font-size: 1.1rem; }
+.key.away.done .plate::after { top: 0; }
+.key.toward.done .plate::after { bottom: 0; }
+.key.done .num { color: #1f5a2b; font-weight: 700; }
 
 .transfer-runs { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 6px; }
 .transfer-runs button { width: 100%; display: flex; justify-content: space-between; align-items: center; text-align: left; }
