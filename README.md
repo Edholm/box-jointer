@@ -50,6 +50,8 @@ From the owner's manual (rev. 012226):
   fingers, and so on.
 - An interactive editor that works on a phone: tap or drag to resize fingers on
   the key grid.
+- A 3D preview of the finished box (three.js): set the length, depth and board
+  thickness, rotate or zoom, and pull the boards apart to see the joint.
 - A printable template: a key-by-key flip chart (towards you or towards the
   table) numbered 1–62 from the fence end, a drawing of both boards
   (A and B), and a scale check.

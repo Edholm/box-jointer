@@ -6,6 +6,9 @@
 <meta name="color-scheme" content="light dark">
 <title>Box Jointer</title>
 <link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/" } }
+</script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -50,6 +53,28 @@
     <div class="row">
       <button id="add-run" type="button">Add run</button>
       <button id="fit" type="button">Fit to board</button>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="box-h">
+    <h2 id="box-h">3D preview</h2>
+    <p class="hint">The finished box: front and back are board A, the sides board B. Its height is the board width.</p>
+    <div class="dims">
+      <label class="field"><span>Length (<span data-unit-label>mm</span>)</span>
+        <input id="box-length" type="number" inputmode="decimal" min="1" step="1"></label>
+      <label class="field"><span>Depth (<span data-unit-label>mm</span>)</span>
+        <input id="box-depth" type="number" inputmode="decimal" min="1" step="1"></label>
+      <label class="field"><span>Thickness (<span data-unit-label>mm</span>)</span>
+        <input id="box-thickness" type="number" inputmode="decimal" min="1" step="0.5"></label>
+    </div>
+    <div id="box-issue" class="issues" aria-live="polite"></div>
+    <button id="show-3d" type="button">Show 3D preview</button>
+    <div id="preview-wrap" hidden>
+      <div id="preview" class="preview" aria-label="3D preview of the box. Drag to rotate, pinch to zoom."></div>
+      <div class="row">
+        <button id="explode" type="button" aria-pressed="false">Pull apart</button>
+        <button id="reset-view" type="button">Reset view</button>
+      </div>
     </div>
   </section>
 

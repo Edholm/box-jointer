@@ -21,6 +21,10 @@ commit it**. Setting up the template is covered in its section 5 (p. 8–9).
   output is a single binary.
 - Frontend: plain HTML, CSS and vanilla JS. No build step. The layout is drawn
   as SVG.
+- The 3D box preview (`web/static/preview3d.js`) uses three.js, vendored
+  unmodified in `web/static/vendor/three/` (see `VERSION` there) and loaded
+  through an import map. Load it lazily, only when the user opens the
+  preview. Don't add a CDN dependency; the binary must work offline.
 - **Mobile-first**: design for a narrow touch screen first, with 44px minimum
   touch targets and no hover-only interactions.
 - **Units**: the UI defaults to **metric (mm)**. Keep every unit conversion in

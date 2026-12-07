@@ -34,6 +34,8 @@ const state = {
   blade: "1-8",
   layout: [],
   plan: null,
+  // Finished box for the 3D preview: outside length and depth, board thickness.
+  box: { length: 300, depth: 200, thickness: 12 },
 };
 
 const minRun = () => cfg.blades.find((b) => b.id === state.blade).minRun;
@@ -292,6 +294,7 @@ function render() {
   renderStatus();
   renderSuggestions();
   renderEditor();
+  renderBox();
   syncURL();
 }
 
@@ -350,6 +353,9 @@ function renderPrint() {
 function syncURL() {
   const q = new URLSearchParams({ w: units.input(state.width), b: state.blade });
   if (state.layout.length) q.set("l", state.layout.join("."));
+  q.set("bl", units.input(state.box.length));
+  q.set("bd", units.input(state.box.depth));
+  q.set("bt", units.input(state.box.thickness));
   history.replaceState(null, "", `?${q}`);
 }
 
@@ -360,6 +366,10 @@ function readURL() {
   if (cfg.blades.some((b) => b.id === q.get("b"))) state.blade = q.get("b");
   const l = (q.get("l") || "").split(".").map(Number).filter((n) => Number.isInteger(n) && n > 0);
   if (l.length) state.layout = l;
+  for (const [key, field] of [["bl", "length"], ["bd", "depth"], ["bt", "thickness"]]) {
+    const v = parseFloat(q.get(key));
+    if (v > 0) state.box[field] = v;
+  }
 }
 
 // ---------- API ----------
@@ -437,6 +447,82 @@ function bind() {
   });
 
   window.addEventListener("beforeprint", renderPrint);
+
+  for (const [id, field] of [["#box-length", "length"], ["#box-depth", "depth"], ["#box-thickness", "thickness"]]) {
+    const el = $(id);
+    el.addEventListener("input", () => {
+      const v = parseFloat(el.value.replace(",", "."));
+      if (v > 0) {
+        state.box[field] = v;
+        renderBox();
+        syncURL();
+      }
+    });
+  }
+  $("#show-3d").addEventListener("click", openPreview);
+  $("#reset-view").addEventListener("click", () => {
+    preview?.resetView();
+    renderBox();
+  });
+  $("#explode").addEventListener("click", toggleExplode);
+}
+
+// ---------- 3D preview ----------
+// three.js is only loaded once the user opens the preview.
+let preview = null;
+let explode = 0;
+let explodeTarget = 0;
+
+function boxIssue() {
+  const { length, depth, thickness } = state.box;
+  if (thickness < 3 || thickness > 60) return "Board thickness should be between 3 and 60 mm.";
+  if (Math.min(length, depth) <= 2 * thickness) return "Length and depth must be more than twice the board thickness.";
+  return "";
+}
+
+function renderBox() {
+  const issue = boxIssue();
+  $("#box-issue").innerHTML = issue ? `<p class="error">${issue}</p>` : "";
+  if (!preview) return;
+  const ok = !issue && validate(state.layout).errors.length === 0;
+  preview.update({
+    layout: ok ? state.layout : [],
+    pitch: cfg.keyPitchMM,
+    ...state.box,
+    explode,
+  });
+}
+
+async function openPreview() {
+  const btn = $("#show-3d");
+  btn.disabled = true;
+  btn.textContent = "Loading 3D…";
+  try {
+    const { createPreview } = await import("./preview3d.js");
+    $("#preview-wrap").hidden = false;
+    preview = createPreview($("#preview"));
+    btn.hidden = true;
+    renderBox();
+  } catch (err) {
+    console.error(err);
+    btn.disabled = false;
+    btn.textContent = "Show 3D preview";
+    $("#box-issue").innerHTML = `<p class="error">Could not load the 3D preview (WebGL may be unavailable).</p>`;
+  }
+}
+
+function toggleExplode() {
+  explodeTarget = explodeTarget ? 0 : 1;
+  $("#explode").setAttribute("aria-pressed", String(explodeTarget === 1));
+  const start = performance.now();
+  const from = explode;
+  const step = (now) => {
+    const k = Math.min(1, (now - start) / 350);
+    explode = from + (explodeTarget - from) * (1 - (1 - k) ** 3);
+    renderBox();
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 // changeRun grows or shrinks run i. A run shrunk to zero disappears and its
@@ -487,6 +573,9 @@ async function init() {
   }
   readURL();
   $("#width").value = units.input(state.width);
+  $("#box-length").value = units.input(state.box.length);
+  $("#box-depth").value = units.input(state.box.depth);
+  $("#box-thickness").value = units.input(state.box.thickness);
   renderBlades();
   bind();
   await loadPlan();
