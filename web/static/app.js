@@ -20,6 +20,10 @@ const units = {
     if (r === 0) return "±0 mm";
     return `${r > 0 ? "+" : "−"}${trim(Math.abs(r).toFixed(1))} mm`;
   },
+  // A nominal size, such as a blade thickness: exact, so no ≈.
+  size(mm) {
+    return `${trim((Math.round(mm * 10) / 10).toFixed(1))} mm`;
+  },
   // Value for the width input.
   input(mm) {
     return trim((Math.round(mm * 10) / 10).toFixed(1));
@@ -190,14 +194,14 @@ function rulerSVG(mm = 50) {
 // ---------- Rendering ----------
 function renderBlades() {
   $("#blades").innerHTML = cfg.blades
-    .map((b) => `<button type="button" role="radio" data-blade="${b.id}" aria-checked="${b.id === state.blade}">${b.name}</button>`)
+    .map((b) => `<button type="button" role="radio" data-blade="${b.id}" aria-checked="${b.id === state.blade}">${b.name}<small>${units.size(b.thicknessMM)}</small></button>`)
     .join("");
   const current = cfg.blades.find((b) => b.id === state.blade);
-  $("#blade-summary").textContent = `${current.name} blade`;
+  $("#blade-summary").textContent = `${current.name} blade (${units.size(current.thicknessMM)})`;
   $("#options").setAttribute("aria-label", `Options: ${current.name} blade`);
   $("#blade-hint").textContent =
     "Sets the narrowest finger and socket: " +
-    cfg.blades.map((b) => `${b.minRun} keys for ${b.name}`).join(", ") + ".";
+    cfg.blades.map((b) => `${b.minRun} keys (${units.len(keysToMM(b.minRun))}) with ${b.name}`).join(", ") + ".";
 }
 
 function widthChips(opts, label) {

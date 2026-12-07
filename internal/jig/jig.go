@@ -85,6 +85,20 @@ func (b Blade) MinRun() int {
 	return 2
 }
 
+// ThicknessMM is the blade's nominal thickness in millimetres
+// (1/8" = 3.175 mm).
+func (b Blade) ThicknessMM() float64 {
+	switch b {
+	case Blade1_8:
+		return 25.4 / 8
+	case Blade3_16:
+		return 25.4 * 3 / 16
+	case Blade1_4:
+		return 25.4 / 4
+	}
+	return 0
+}
+
 // Orientation is which way a key faces.
 type Orientation int
 

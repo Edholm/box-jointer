@@ -47,6 +47,9 @@ type bladeJSON struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	MinRun int    `json:"minRun"`
+	// ThicknessMM is the nominal blade thickness, for showing next to the
+	// imperial name.
+	ThicknessMM float64 `json:"thicknessMM"`
 }
 
 type configResponse struct {
@@ -65,7 +68,7 @@ func handleConfig(w http.ResponseWriter, _ *http.Request) {
 		AlignToleranceMM: jig.AlignToleranceMM,
 	}
 	for _, b := range jig.Blades {
-		resp.Blades = append(resp.Blades, bladeJSON{ID: b.ID(), Name: b.String(), MinRun: b.MinRun()})
+		resp.Blades = append(resp.Blades, bladeJSON{ID: b.ID(), Name: b.String(), MinRun: b.MinRun(), ThicknessMM: b.ThicknessMM()})
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

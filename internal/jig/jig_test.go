@@ -29,6 +29,22 @@ func TestBladeMinRun(t *testing.T) {
 	}
 }
 
+func TestBladeThicknessMM(t *testing.T) {
+	tests := []struct {
+		b    Blade
+		want float64
+	}{
+		{Blade1_8, 3.175},
+		{Blade3_16, 4.7625},
+		{Blade1_4, 6.35},
+	}
+	for _, tt := range tests {
+		if got := tt.b.ThicknessMM(); math.Abs(got-tt.want) > 1e-9 {
+			t.Errorf("%v.ThicknessMM() = %v, want %v", tt.b, got, tt.want)
+		}
+	}
+}
+
 func TestParseBlade(t *testing.T) {
 	for _, b := range Blades {
 		got, err := ParseBlade(b.ID())
