@@ -134,28 +134,36 @@ function boardSVG(layout, cut, { physical = false, labels = true } = {}) {
   </svg>`;
 }
 
-// keyStripSVG draws the template keys at 1:1 for printing.
+// keyStripSVG draws the template keys at 1:1 for printing, seen from above
+// like on the jig: the table side at the top, your side at the bottom. Each
+// key is a plate on the shaft whose long end sticks out on the side it faces.
 function keyStripSVG(layout) {
   const p = cfg.keyPitchMM;
   const o = orientations(layout);
-  const H = 9;
   const W = o.length * p;
+  const PLATE = 10; // plate length, mm
+  const SHIFT = 4; // how far a key facing you sits lower than one facing the table
+  const H = PLATE + SHIFT;
+  const LABEL = 13; // room on the left for the side labels
   const runStarts = new Set();
   let acc = 0;
   layout.forEach((r) => {
     runStarts.add(acc);
     acc += r;
   });
-  // The fixed stop (key 0) is drawn hatched to the left of key 1.
+  const plate = (x, y, h, fill) =>
+    `<rect x="${x + 0.12}" y="${y}" width="${p - 0.24}" height="${h}" rx=".3" fill="${fill}" stroke="#333" stroke-width=".18"/>`;
   let body = `<pattern id="hatch" width="1.2" height="1.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <line x1="0" y1="0" x2="0" y2="1.2" stroke="#888" stroke-width=".4"/></pattern>
-    <rect x="${-p}" y="0" width="${p}" height="${H}" fill="url(#hatch)" stroke="#777" stroke-width=".15"/>
+      <line x1="0" y1="0" x2="0" y2="1.2" stroke="#777" stroke-width=".4"/></pattern>
+    <rect x="${-p}" y="${H / 2 - 1.5}" width="${W + p}" height="3" fill="#bbb" stroke="#777" stroke-width=".15"/>
+    <text x="${-p - 1.5}" y="2.5" text-anchor="end" font-size="2.4" fill="#000">table ↑</text>
+    <text x="${-p - 1.5}" y="${H - 0.5}" text-anchor="end" font-size="2.4" fill="#000">you ↓</text>
+    ${plate(-p, 0, H, "url(#hatch)")}
     <text x="${-p / 2}" y="${H + 3.6}" text-anchor="middle" font-size="2.6" fill="#000">0</text>`;
   o.forEach((k, i) => {
     const x = i * p;
     const key = i + 1;
-    const fill = k === AWAY ? "#222" : "#fff";
-    body += `<rect x="${x}" y="0" width="${p}" height="${H}" fill="${fill}" stroke="#777" stroke-width=".15"/>`;
+    body += k === AWAY ? plate(x, 0, PLATE, "#e4e4e4") : plate(x, SHIFT, PLATE, "#fff");
     if (runStarts.has(i) && i > 0) {
       body += `<line x1="${x}" y1="-1.5" x2="${x}" y2="${H + 1.5}" stroke="#b5561c" stroke-width=".5"/>`;
     }
@@ -163,7 +171,9 @@ function keyStripSVG(layout) {
       body += `<text x="${x + p / 2}" y="${H + 3.6}" text-anchor="middle" font-size="2.6" fill="#000">${key}</text>`;
     }
   });
-  return `<svg viewBox="${-p - 1} -2 ${W + p + 2} ${H + 6}" width="${W + p + 2}mm" height="${H + 6}mm">${body}</svg>`;
+  const x0 = -p - LABEL;
+  const w = W + p + LABEL + 1;
+  return `<svg viewBox="${x0} -2 ${w} ${H + 6}" width="${w}mm" height="${H + 6}mm">${body}</svg>`;
 }
 
 function rulerSVG(mm = 50) {
@@ -267,12 +277,12 @@ function renderEditor() {
   // data-key is the index into orientations(); the key number is one more.
   // Key 1 must face the user, so it can't be flipped.
   strip.innerHTML =
-    `<span class="key fixed" role="img" aria-label="Key 0, fixed stop, not part of the layout">0</span>` +
+    `<span class="key fixed" role="img" aria-label="Key 0, fixed stop, not part of the layout"><span class="plate"></span><span class="num">0</span></span>` +
     orientations(state.layout)
       .map((o, i) => {
         const cls = ["key", o, runStart.has(i) && i > 0 ? "run-start" : "", shortRuns.has(runOf[i]) ? "short" : ""].join(" ");
         const label = i === 0 ? "Key 1, must face you" : `Key ${i + 1}, faces ${o === TOWARD ? "you" : "the table"}`;
-        return `<button type="button" class="${cls}" data-key="${i}" aria-label="${label}" ${i === 0 ? "disabled" : ""}>${i + 1}</button>`;
+        return `<button type="button" class="${cls}" data-key="${i}" aria-label="${label}" ${i === 0 ? "disabled" : ""}><span class="plate"></span><span class="num">${i + 1}</span></button>`;
       })
       .join("");
   strip.scrollLeft = scroll;
@@ -324,7 +334,7 @@ function renderPrint() {
   const rows = keyRanges(l)
     .map(({ from, to, o }) => {
       const keys = from === to ? `${from}` : `${from}–${to}`;
-      return `<tr><td>${keys}</td><td>${to - from + 1}</td><td>${o === TOWARD ? "Toward you (A)" : "Toward the table (B) ■"}</td></tr>`;
+      return `<tr><td>${keys}</td><td>${to - from + 1}</td><td>${o === TOWARD ? "Toward you (A)" : "Toward the table (B)"}</td></tr>`;
     })
     .join("");
   $("#print-view").innerHTML = `
@@ -333,7 +343,7 @@ function renderPrint() {
     <section>
       <h2>Template keys (1:1)</h2>
       <div class="strip">${keyStripSVG(l)}</div>
-      <p class="note">■ faces the table (B) · □ faces you (A) · hatched is the fixed stop (key 0), not part of the layout. Key width ≈${cfg.keyPitchMM.toFixed(2)} mm; small differences add up across the template.</p>
+      <p class="note">Seen from above, like on the jig: keys sticking up face the table (B), keys sticking down face you (A). Hatched is the fixed stop (key 0), not part of the layout. Key width ≈${cfg.keyPitchMM.toFixed(2)} mm; small differences add up across the template.</p>
     </section>
     <section>
       <h2>Boards (1:1, reference edge ▲ at the fence)</h2>

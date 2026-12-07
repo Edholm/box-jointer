@@ -120,33 +120,55 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .board-outline { fill: var(--wood); stroke: var(--wood-edge); stroke-width: .4; stroke-linejoin: round; }
 .board-ref { fill: var(--accent); }
 
-.keys { display: flex; overflow-x: auto; gap: 0; padding: 4px 0 8px; -webkit-overflow-scrolling: touch; }
+/* Key strip: a top-down view of the template, like looking down at the jig.
+   The table side is at the top, your side at the bottom. Each key is a plate
+   on the shaft whose long end sticks out on the side it faces. */
+.side-label { font-size: .75rem; color: var(--muted); margin: 0; }
+.keys { display: flex; overflow-x: auto; gap: 0; padding: 4px 0 6px; -webkit-overflow-scrolling: touch; }
 .key {
+  --shaft-top: 30px;
+  --shaft-h: 12px;
+  position: relative;
   flex: 0 0 30px;
   min-width: 30px;
-  height: 52px;
+  height: 92px;
   padding: 0;
+  border: 0;
   border-radius: 0;
-  border: 1px solid var(--line);
-  border-left-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: center;
-  font-size: .65rem;
+  background: transparent;
   color: var(--muted);
+  font-size: .65rem;
 }
-.key:first-child { border-left-width: 1px; border-radius: 6px 0 0 6px; }
-.key:last-child { border-radius: 0 6px 6px 0; }
-.key.toward { background: var(--toward); color: #6b6259; }
-.key.away { background: var(--away); color: #d9cfc3; }
-.key.run-start { border-left: 2px solid var(--accent); }
+/* The shaft runs behind every key. */
+.key::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0;
+  top: var(--shaft-top);
+  height: var(--shaft-h);
+  background: linear-gradient(#6f767c, #c9ced2 45%, #7b8288);
+}
+.key .plate {
+  position: absolute;
+  left: 1px; right: 1px;
+  border-radius: 2px;
+  border: 1px solid #5f676d;
+  background: linear-gradient(90deg, #c8ced3, #f2f4f6 40%, #b9c0c6);
+  box-shadow: 0 1px 2px rgba(0,0,0,.35);
+}
+.key.away .plate { top: 2px; height: 50px; }          /* long end up, toward the table */
+.key.toward .plate { top: 22px; height: 50px; }       /* long end down, toward you */
+.key.fixed .plate {
+  top: 2px; height: 70px;
+  background: repeating-linear-gradient(45deg, #b9c0c6 0 4px, #8d959b 4px 6px);
+}
+.key .num { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; line-height: 16px; }
+.key.run-start::after { content: ""; position: absolute; left: -1px; top: 0; bottom: 16px; width: 2px; background: var(--accent); }
 .key:disabled { opacity: 1; cursor: default; }
-.key.fixed { background-image: repeating-linear-gradient(45deg, transparent 0 4px, rgba(128,128,128,.35) 4px 6px); cursor: default; }
-.key.short { box-shadow: inset 0 -4px 0 var(--bad); }
-.sw { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--line); vertical-align: -1px; }
-.sw-toward { background: var(--toward); }
-.sw-away { background: var(--away); }
+.key.fixed { cursor: default; }
+.key.short .num { color: var(--bad); font-weight: 700; }
+.key.short .plate { border-color: var(--bad); }
+.key:not(:disabled):active .plate { filter: brightness(.9); }
 
 .runs { list-style: none; padding: 0; margin: 0; }
 .runs li {
