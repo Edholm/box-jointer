@@ -192,6 +192,12 @@ function renderBlades() {
   $("#blades").innerHTML = cfg.blades
     .map((b) => `<button type="button" role="radio" data-blade="${b.id}" aria-checked="${b.id === state.blade}">${b.name}</button>`)
     .join("");
+  const current = cfg.blades.find((b) => b.id === state.blade);
+  $("#blade-summary").textContent = `${current.name} blade`;
+  $("#options").setAttribute("aria-label", `Options: ${current.name} blade`);
+  $("#blade-hint").textContent =
+    "Sets the narrowest finger and socket: " +
+    cfg.blades.map((b) => `${b.minRun} keys for ${b.name}`).join(", ") + ".";
 }
 
 function widthChips(opts, label) {
@@ -474,6 +480,10 @@ function bind() {
       toggleRun(+t.dataset.trun);
     } else if (t.id === "transfer") {
       openTransfer();
+    } else if (t.id === "options") {
+      $("#options-view").showModal();
+    } else if (t.id === "options-close" || t.id === "options-done") {
+      $("#options-view").close();
     } else if (t.id === "transfer-close" || t.id === "transfer-finish") {
       $("#transfer-view").close();
     } else if (t.id === "transfer-reset") {
@@ -600,6 +610,14 @@ async function openTransfer() {
   } catch {
     transfer.wakeLock = null;
   }
+}
+
+function bindOptions() {
+  // Tapping the backdrop closes the sheet.
+  const d = $("#options-view");
+  d.addEventListener("click", (e) => {
+    if (e.target === d) d.close();
+  });
 }
 
 function bindTransfer() {
@@ -759,6 +777,7 @@ async function init() {
   $("#box-thickness").value = units.input(state.box.thickness);
   renderBlades();
   bind();
+  bindOptions();
   bindTransfer();
   await loadPlan();
 }
