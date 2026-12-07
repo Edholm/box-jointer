@@ -67,6 +67,13 @@ go run .
 Then open http://localhost:8080. While working on the UI, `go run . -dev`
 serves `web/static` from disk, so changes show up on reload without a rebuild.
 
+Or run the container image, which is built with [ko](https://ko.build) on
+every push to `master`:
+
+```bash
+docker run --rm -p 8080:8080 ghcr.io/edholm/box-jointer:latest
+```
+
 ## Disclaimer
 
 This is an independent project with no affiliation to Woodpeckers. Always
