@@ -47,6 +47,32 @@ func (b Blade) String() string {
 	return fmt.Sprintf("Blade(%d)", int(b))
 }
 
+// Blades lists the supported blades, thinnest first.
+var Blades = []Blade{Blade1_8, Blade3_16, Blade1_4}
+
+// ID is a URL-safe identifier such as "1-8".
+func (b Blade) ID() string {
+	switch b {
+	case Blade1_8:
+		return "1-8"
+	case Blade3_16:
+		return "3-16"
+	case Blade1_4:
+		return "1-4"
+	}
+	return ""
+}
+
+// ParseBlade parses a Blade ID as returned by Blade.ID.
+func ParseBlade(id string) (Blade, error) {
+	for _, b := range Blades {
+		if b.ID() == id {
+			return b, nil
+		}
+	}
+	return 0, fmt.Errorf("unknown blade %q", id)
+}
+
 // MinRun is the minimum number of keys per finger (and therefore per socket,
 // since a socket on one board is a finger on the other).
 func (b Blade) MinRun() int {

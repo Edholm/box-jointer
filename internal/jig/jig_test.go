@@ -29,6 +29,20 @@ func TestBladeMinRun(t *testing.T) {
 	}
 }
 
+func TestParseBlade(t *testing.T) {
+	for _, b := range Blades {
+		got, err := ParseBlade(b.ID())
+		if err != nil || got != b {
+			t.Errorf("ParseBlade(%q) = %v, %v; want %v", b.ID(), got, err, b)
+		}
+	}
+	for _, id := range []string{"", "1/8", "2-8"} {
+		if _, err := ParseBlade(id); err == nil {
+			t.Errorf("ParseBlade(%q) succeeded, want error", id)
+		}
+	}
+}
+
 func TestValidate(t *testing.T) {
 	tests := []struct {
 		name    string
