@@ -49,14 +49,17 @@ uses integer **key counts**; convert to length only for display.
   "A" side) or `Away` (faces the sliding table, the "B" side). Number the
   adjustable keys 1–62 from the fence (left) end. The printed chart covers only
   these 62.
-- **Fence Reference Key**: the fixed key at the left end, always `Toward`. Think
-  of it as key 0. It lines up with the board's reference edge and **counts
-  towards the first run**. (The owner believes this from looking at the jig;
-  the manual doesn't state it outright.)
+- **Fixed stop (key 0)**: the fixed key at the left end is a plate that sticks
+  out on **both** sides of the template, so it is never a finger or socket. The
+  stylus rests against it when the fence is set, at the board's reference
+  edge. It is **not part of any layout** and adds no width. (Confirmed from a
+  photo of the owner's jig: a layout set from key 1 matched the board. An
+  earlier version counted key 0 in the first run, which shifted every key by
+  one.)
 - **Layout**: an alternating run-length list of segments starting at the
-  reference edge, counted in keys **including key 0**, for example
-  `[3,2,3,2,3]`. The first segment is always `Toward`, so it is key 0 plus
-  keys 1–2.
+  reference edge, counted in adjustable keys from key 1, for example
+  `[3,2,3,2,3]` = keys 1–3 toward, 4–5 away, and so on. The first segment is
+  always `Toward`.
 - **Boards**: for board B, `Away` keys are fingers and `Toward` keys are
   sockets. Board A is the inverse, with the same left-to-right order (flip each
   key; do **not** reverse the order). So board A starts with a finger at the
@@ -65,10 +68,9 @@ uses integer **key counts**; convert to length only for display.
   - Minimum run length is 2 keys for 1/8" and 3/16" blades and 3 keys for a 1/4"
     blade. The manual says this "per pin"; it applies to every run, because a
     socket on one board is a pin on the other.
-  - The first run (`Toward`) also needs that minimum, counting key 0. So at
-    least 1 adjustable key (2 for a 1/4" blade) must face the user after the
-    reference key.
-  - A layout spans at most 63 keys: key 0 plus the 62 adjustable keys.
+  - The first run (`Toward`) also needs that minimum. This is the manual's "the
+    first two keys (three for 1/4" blades) must face you".
+  - A layout spans at most 62 keys, the adjustable ones.
   - The board width is snapped to the nearest whole key. Show the leftover
     (positive or negative) so the user knows how much the last finger is
     trimmed or extended.
@@ -76,7 +78,7 @@ uses integer **key counts**; convert to length only for display.
   (beyond a small tolerance, say 0.25 mm), recommend the nearest aligned widths
   below and above: `floor(w/KeyPitch)` and `ceil(w/KeyPitch)` keys, converted
   back to mm. Skip any that break the limits (fewer than 2 runs at the minimum,
-  or more than 63 keys). Optionally also recommend nearby widths that allow a
+  or more than 62 keys). Optionally also recommend nearby widths that allow a
   **symmetrical** layout (an odd number of equal runs, so both edges get the
   same finger). Applying a recommendation is one tap, and the user can always
   keep their own width. This is pure Go logic with table-driven tests.
@@ -84,8 +86,7 @@ uses integer **key counts**; convert to length only for display.
   owner's jig the 62 adjustable keys measure about 207.12 mm together, so use a
   constant `KeyPitch` of **3.34 mm** (207.12 / 62, about 0.1315"). This matches
   single keys measured at 3.35–3.40 mm. The maximum layout width is therefore
-  about 210 mm (63 keys). This assumes the fixed keys are the same width as the
-  adjustable ones. Show lengths to 0.5 mm at most and mark them as approximate
+  about 207 mm (62 keys). Show lengths to 0.5 mm at most and mark them as approximate
   (≈). Individual keys vary, so never imply 0.01 mm precision. A user-adjustable
   pitch is a possible later feature.
 - Layout generation (suggestions) and validation are pure Go functions with
@@ -94,8 +95,8 @@ uses integer **key counts**; convert to length only for display.
 
 ## Open questions
 
-- What the right-hand fixed key does. It's assumed to be outside the usable
-  layout.
+- What the right-hand fixed key does. It's assumed to be a stop outside the
+  usable layout, like key 0.
 - Wider boards: the retail product text claims up to 15" by flipping the board.
   The manual doesn't describe this, and the Woodpeckers "Add-An-Inch Block"
   (ADD-1) accessory may be related. Don't support it until it's confirmed.

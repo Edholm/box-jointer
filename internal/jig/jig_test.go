@@ -53,7 +53,8 @@ func TestValidate(t *testing.T) {
 	}{
 		{"ok", Layout{3, 2, 3}, Blade1_8, nil, 0},
 		{"minimum two runs", Layout{2, 2}, Blade1_8, nil, 0},
-		{"full template", Layout{21, 21, 21}, Blade1_8, nil, 0},
+		{"full template", Layout{20, 21, 21}, Blade1_8, nil, 0},
+		{"one key too wide", Layout{21, 21, 21}, Blade1_8, ErrTooWide, 0},
 		{"one run", Layout{5}, Blade1_8, ErrTooFewRuns, 0},
 		{"empty", nil, Blade1_8, ErrTooFewRuns, 0},
 		{"too wide", Layout{32, 32}, Blade1_8, ErrTooWide, 0},
@@ -76,15 +77,15 @@ func TestValidate(t *testing.T) {
 }
 
 func TestTemplate(t *testing.T) {
-	// Key 0 (fixed) + keys 1-2 Toward, keys 3-4 Away, keys 5-7 Toward.
+	// Keys 1-3 Toward, 4-5 Away, 6-8 Toward. Fixed key 0 is not in the layout.
 	got := Layout{3, 2, 3}.Template()
-	want := map[int]Orientation{1: Toward, 2: Toward, 3: Away, 4: Away, 5: Toward, 6: Toward, 7: Toward}
+	want := map[int]Orientation{1: Toward, 2: Toward, 3: Toward, 4: Away, 5: Away, 6: Toward, 7: Toward, 8: Toward}
 	for key, o := range want {
 		if got[key-1] != o {
 			t.Errorf("key %d = %v, want %v", key, got[key-1], o)
 		}
 	}
-	for key := 8; key <= AdjustableKeys; key++ {
+	for key := 9; key <= AdjustableKeys; key++ {
 		if got[key-1] != Toward {
 			t.Errorf("unused key %d = %v, want toward", key, got[key-1])
 		}
@@ -92,9 +93,26 @@ func TestTemplate(t *testing.T) {
 }
 
 func TestTemplateFullWidth(t *testing.T) {
-	got := Layout{21, 21, 21}.Template()
+	// Keys 1-20 Toward, 21-41 Away, 42-62 Toward.
+	got := Layout{20, 21, 21}.Template()
 	if got[19] != Toward || got[20] != Away || got[40] != Away || got[41] != Toward || got[61] != Toward {
 		t.Errorf("unexpected template %v", got)
+	}
+}
+
+func TestTemplatePhotographedLayout(t *testing.T) {
+	// The layout the owner set on the jig and photographed: counted from
+	// key 1, three keys face the user first.
+	got := Layout{3, 2, 2, 2, 3, 2, 2, 2, 3}.Template()
+	want := "TTTAATTAATTTAATTAATTT"
+	for i, c := range want {
+		o := Toward
+		if c == 'A' {
+			o = Away
+		}
+		if got[i] != o {
+			t.Errorf("key %d = %v, want %v", i+1, got[i], o)
+		}
 	}
 }
 
@@ -154,8 +172,9 @@ func TestParseLayout(t *testing.T) {
 		wantErr bool
 	}{
 		{"5.4.4", Layout{5, 4, 4}, false},
-		{"63", Layout{63}, false},
-		{"21.21.21", Layout{21, 21, 21}, false},
+		{"62", Layout{62}, false},
+		{"20.21.21", Layout{20, 21, 21}, false},
+		{"21.21.21", nil, true},
 		{"", nil, true},
 		{"5..4", nil, true},
 		{"5.0.4", nil, true},

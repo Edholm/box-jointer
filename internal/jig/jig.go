@@ -2,9 +2,10 @@
 // layouts for it.
 //
 // All layout math is done in whole keys. Lengths (mm) are only for input and
-// display. The left-most key, the Fence Reference Key, is fixed and always
-// faces the user. It is key 0 and counts towards the first run of a layout.
-// Keys 1..AdjustableKeys can each be flipped Toward or Away.
+// display. Keys 1..AdjustableKeys can each be flipped Toward or Away. The
+// left-most key (key 0) is a fixed stop that sticks out on both sides of the
+// template; the stylus rests against it at the board's reference edge. It is
+// not part of any layout: a layout's first run starts at key 1.
 package jig
 
 import (
@@ -18,9 +19,9 @@ import (
 const (
 	// AdjustableKeys is the number of flippable keys on the template.
 	AdjustableKeys = 62
-	// MaxKeys is the widest layout: the fixed reference key plus all
-	// adjustable keys.
-	MaxKeys = AdjustableKeys + 1
+	// MaxKeys is the widest layout: all adjustable keys. The fixed end keys
+	// add no width.
+	MaxKeys = AdjustableKeys
 	// KeyPitchMM is the measured width of one key (207.12 mm / 62).
 	KeyPitchMM = 207.12 / AdjustableKeys
 	// AlignToleranceMM is how far a width may be off a whole key and still
@@ -102,10 +103,10 @@ func (o Orientation) String() string {
 }
 
 // Layout is a run-length list of alternating key runs, starting at the
-// reference edge with a Toward run that includes the fixed key 0.
+// reference edge (key 1) with a Toward run.
 type Layout []int
 
-// Keys is the total number of keys the layout spans, including key 0.
+// Keys is the total number of keys the layout spans.
 func (l Layout) Keys() int {
 	n := 0
 	for _, r := range l {
@@ -161,13 +162,13 @@ func (l Layout) Validate(b Blade) error {
 // board's edge and don't matter.
 func (l Layout) Template() [AdjustableKeys]Orientation {
 	var t [AdjustableKeys]Orientation
-	key := 0 // key 0 is the fixed reference key
+	idx := 0
 	for i, r := range l {
-		for j := 0; j < r; j++ {
-			if key > 0 && key <= AdjustableKeys {
-				t[key-1] = RunOrientation(i)
+		for range r {
+			if idx < AdjustableKeys {
+				t[idx] = RunOrientation(i)
 			}
-			key++
+			idx++
 		}
 	}
 	return t

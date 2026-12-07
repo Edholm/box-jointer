@@ -47,7 +47,8 @@ const TOWARD = "toward";
 const AWAY = "away";
 const runOrientation = (i) => (i % 2 === 0 ? TOWARD : AWAY);
 
-// orientations returns the orientation of every key, key 0 first.
+// orientations returns the orientation of every key in the layout; index 0 is
+// key 1. Key 0 is a fixed stop and never part of a layout.
 function orientations(layout) {
   const out = [];
   layout.forEach((r, i) => {
@@ -56,8 +57,8 @@ function orientations(layout) {
   return out;
 }
 
-// fromOrientations rebuilds runs from per-key orientations. Key 0 is always
-// toward, so the first run is toward.
+// fromOrientations rebuilds runs from per-key orientations. Key 1 always
+// faces the user, so the first run is toward.
 function fromOrientations(o) {
   const runs = [];
   let cur = TOWARD;
@@ -145,22 +146,24 @@ function keyStripSVG(layout) {
     runStarts.add(acc);
     acc += r;
   });
-  let body = "";
+  // The fixed stop (key 0) is drawn hatched to the left of key 1.
+  let body = `<pattern id="hatch" width="1.2" height="1.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="1.2" stroke="#888" stroke-width=".4"/></pattern>
+    <rect x="${-p}" y="0" width="${p}" height="${H}" fill="url(#hatch)" stroke="#777" stroke-width=".15"/>
+    <text x="${-p / 2}" y="${H + 3.6}" text-anchor="middle" font-size="2.6" fill="#000">0</text>`;
   o.forEach((k, i) => {
     const x = i * p;
+    const key = i + 1;
     const fill = k === AWAY ? "#222" : "#fff";
     body += `<rect x="${x}" y="0" width="${p}" height="${H}" fill="${fill}" stroke="#777" stroke-width=".15"/>`;
-    if (i === 0) {
-      body += `<text x="${x + p / 2}" y="${H / 2 + 1}" text-anchor="middle" font-size="2.6" fill="#000">R</text>`;
-    }
     if (runStarts.has(i) && i > 0) {
       body += `<line x1="${x}" y1="-1.5" x2="${x}" y2="${H + 1.5}" stroke="#b5561c" stroke-width=".5"/>`;
     }
-    if (i % 5 === 0) {
-      body += `<text x="${x + p / 2}" y="${H + 3.6}" text-anchor="middle" font-size="2.6" fill="#000">${i}</text>`;
+    if (key === 1 || key % 5 === 0) {
+      body += `<text x="${x + p / 2}" y="${H + 3.6}" text-anchor="middle" font-size="2.6" fill="#000">${key}</text>`;
     }
   });
-  return `<svg viewBox="-1 -2 ${W + 2} ${H + 6}" width="${W + 2}mm" height="${H + 6}mm">${body}</svg>`;
+  return `<svg viewBox="${-p - 1} -2 ${W + p + 2} ${H + 6}" width="${W + p + 2}mm" height="${H + 6}mm">${body}</svg>`;
 }
 
 function rulerSVG(mm = 50) {
@@ -261,13 +264,17 @@ function renderEditor() {
     for (let j = 0; j < r; j++) runOf.push(i);
     acc += r;
   });
-  strip.innerHTML = orientations(state.layout)
-    .map((o, k) => {
-      const cls = ["key", o, k === 0 ? "fixed" : "", runStart.has(k) && k > 0 ? "run-start" : "", shortRuns.has(runOf[k]) ? "short" : ""].join(" ");
-      const label = k === 0 ? "Key 0, fence reference, fixed, faces you" : `Key ${k}, faces ${o === TOWARD ? "you" : "the table"}`;
-      return `<button type="button" class="${cls}" data-key="${k}" aria-label="${label}" ${k === 0 ? "disabled" : ""}>${k}</button>`;
-    })
-    .join("");
+  // data-key is the index into orientations(); the key number is one more.
+  // Key 1 must face the user, so it can't be flipped.
+  strip.innerHTML =
+    `<span class="key fixed" role="img" aria-label="Key 0, fixed stop, not part of the layout">0</span>` +
+    orientations(state.layout)
+      .map((o, i) => {
+        const cls = ["key", o, runStart.has(i) && i > 0 ? "run-start" : "", shortRuns.has(runOf[i]) ? "short" : ""].join(" ");
+        const label = i === 0 ? "Key 1, must face you" : `Key ${i + 1}, faces ${o === TOWARD ? "you" : "the table"}`;
+        return `<button type="button" class="${cls}" data-key="${i}" aria-label="${label}" ${i === 0 ? "disabled" : ""}>${i + 1}</button>`;
+      })
+      .join("");
   strip.scrollLeft = scroll;
 
   // Run list.
@@ -276,7 +283,7 @@ function renderEditor() {
       const a = runOrientation(i) === TOWARD;
       return `<li class="${shortRuns.has(i) ? "short" : ""}">
         <span class="run-name">${a ? "A finger" : "B finger"} · ${units.len(keysToMM(r))}
-          <small>${i === 0 ? "includes fixed key 0 · " : ""}faces ${a ? "you" : "the table"}</small></span>
+          <small>faces ${a ? "you" : "the table"}</small></span>
         <span class="stepper">
           <button type="button" data-run="${i}" data-step="-1" aria-label="Remove a key from run ${i + 1}" ${i === 0 && r <= 1 ? "disabled" : ""}>−</button>
           <output>${r}</output>
@@ -299,14 +306,12 @@ function render() {
 }
 
 // ---------- Print ----------
+// keyRanges groups the keys by run, numbered from key 1.
 function keyRanges(layout) {
-  // Groups adjustable keys (1..n-1) by run.
   const out = [];
   let k = 0;
   layout.forEach((r, i) => {
-    const from = i === 0 ? 1 : k;
-    const to = k + r - 1;
-    if (to >= from) out.push({ from, to, o: runOrientation(i) });
+    out.push({ from: k + 1, to: k + r, o: runOrientation(i) });
     k += r;
   });
   return out;
@@ -324,11 +329,11 @@ function renderPrint() {
     .join("");
   $("#print-view").innerHTML = `
     <h1>Adjusta-Joint template</h1>
-    <p class="meta">Board width ${units.len(keysToMM(total))} (${total} keys incl. fixed key 0) · ${blade.name} blade and stylus · ${l.length} runs: ${l.join("-")}</p>
+    <p class="meta">Board width ${units.len(keysToMM(total))} (keys 1–${total}) · ${blade.name} blade and stylus · ${l.length} runs: ${l.join("-")}</p>
     <section>
       <h2>Template keys (1:1)</h2>
       <div class="strip">${keyStripSVG(l)}</div>
-      <p class="note">■ faces the table (B) · □ faces you (A) · R is fixed key 0. Key width ≈${cfg.keyPitchMM.toFixed(2)} mm; small differences add up across the template.</p>
+      <p class="note">■ faces the table (B) · □ faces you (A) · hatched is the fixed stop (key 0), not part of the layout. Key width ≈${cfg.keyPitchMM.toFixed(2)} mm; small differences add up across the template.</p>
     </section>
     <section>
       <h2>Boards (1:1, reference edge ▲ at the fence)</h2>
@@ -338,7 +343,7 @@ function renderPrint() {
     <div class="cols">
       <section>
         <h2>Key settings</h2>
-        <p class="note">Key 0 is the fixed Fence Reference Key.${total < cfg.maxKeys ? ` Keys after ${total - 1} are past the board and don't matter.` : ""}</p>
+        <p class="note">Key 0 is the fixed stop at the fence end; start at key 1.${total < cfg.maxKeys ? ` Keys after ${total} are past the board and don't matter.` : ""}</p>
         <table><thead><tr><th>Keys</th><th>Count</th><th>Flip to face</th></tr></thead><tbody>${rows}</tbody></table>
       </section>
       <section>
@@ -427,7 +432,7 @@ function bind() {
     } else if (t.dataset.key) {
       const o = orientations(state.layout);
       const k = +t.dataset.key;
-      if (k === 0) return;
+      if (k === 0) return; // key 1 must face the user
       o[k] = o[k] === TOWARD ? AWAY : TOWARD;
       state.layout = fromOrientations(o);
       render();

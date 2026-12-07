@@ -32,8 +32,9 @@ From the owner's manual (rev. 012226):
   - Each finger needs at least **2 keys** with a 1/8" or 3/16" blade, or
     **3 keys** with a 1/4" blade. Each socket is a finger on the mating board,
     so the same minimum applies to sockets.
-  - The left-most key (the **Fence Reference Key**) and the first 2 keys (3 for
-    a 1/4" blade) must face you.
+  - The left-most key is a fixed stop, not part of the layout; the stylus
+    rests against it at the board's edge. The first 2 adjustable keys (3 for a
+    1/4" blade) must face you.
 - **Blades:** a 10" flat-top grind blade that is 1/8", 3/16" or 1/4" thick, with
   the matching stylus.
 - **Fit:** fine-tuned by turning the tapered stylus. Each click is 0.0015"

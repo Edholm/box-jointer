@@ -26,8 +26,8 @@ func TestRecommendWidths(t *testing.T) {
 		{"too narrow", 10, Blade1_8, nil},
 		{"narrowest allowed", KeysToMM(4), Blade1_8, []int{4}},
 		{"narrowest for quarter blade", KeysToMM(5), Blade1_4, nil},
-		{"near max", KeysToMM(62) + 1, Blade1_8, []int{62, 63}},
-		{"just over max", KeysToMM(63) + 1, Blade1_8, []int{63}},
+		{"near max", KeysToMM(61) + 1, Blade1_8, []int{61, 62}},
+		{"just over max", KeysToMM(62) + 1, Blade1_8, []int{62}},
 		{"far too wide", 300, Blade1_8, nil},
 	}
 	for _, tt := range tests {
