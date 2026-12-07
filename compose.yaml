@@ -1,0 +1,22 @@
+# Runs box-jointer from its image, for example on the deploy server:
+#
+#   TAG=v1.2.3 docker compose up -d --wait
+#
+# TAG defaults to latest; APP_PORT (default 8080) is the port on the host.
+name: box-jointer
+
+services:
+  box-jointer:
+    image: ${BOX_JOINTER_IMAGE:-ghcr.io/edholm/box-jointer}:${TAG:-latest}
+    restart: always
+    ports:
+      - ${APP_PORT:-8080}:8080
+    healthcheck:
+      # The image has no shell or curl.
+      test: [CMD, /ko-app/box-jointer, healthcheck]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      # Checked every second while starting, so `up --wait` returns quickly.
+      start_period: 15s
+      start_interval: 1s

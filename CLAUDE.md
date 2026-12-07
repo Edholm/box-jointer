@@ -33,6 +33,11 @@ commit it**. Setting up the template is covered in its section 5 (p. 8–9).
 - **Print**: use `@media print` CSS. Anything drawn to scale uses physical units
   and has a scale-check ruler on the page.
 - Run `gofmt`, `go vet ./...` and `go test ./...` before committing.
+- Commit messages follow Conventional Commits. A `feat`/`fix`/`perf` commit
+  pushed to master makes a release (semantic-release, `.releaserc.json`) that
+  is **deployed to production** automatically (`.github/workflows/`). Use
+  `docs`, `ci`, `chore`, `test` or `refactor` for changes that shouldn't
+  release.
 
 ## Domain model
 

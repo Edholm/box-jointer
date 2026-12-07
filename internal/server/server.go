@@ -13,9 +13,12 @@ import (
 )
 
 // New returns the app's HTTP handler. static holds the UI files, with
-// index.html at its root.
-func New(static fs.FS) http.Handler {
+// index.html at its root; version is reported by /health.
+func New(static fs.FS, version string) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": version})
+	})
 	mux.HandleFunc("GET /api/config", handleConfig)
 	mux.HandleFunc("GET /api/plan", handlePlan)
 	mux.Handle("GET /", http.FileServerFS(static))

@@ -1,0 +1,16 @@
+# ko builds the box-jointer image (CI's image job). There is no Dockerfile.
+defaultBaseImage: cgr.dev/chainguard/static # ko's default: static, distroless, non-root
+defaultPlatforms:
+  - linux/amd64
+  - linux/arm64
+
+builds:
+  - id: box-jointer
+    main: .
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X main.version={{ or (index .Env "VERSION") "dev" }}

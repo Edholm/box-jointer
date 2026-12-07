@@ -30,26 +30,92 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
 
-  image:
-    name: Publish image
+  release:
+    name: Release
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+
+    # Tags the commit and creates a GitHub release when the Conventional
+    # Commits since the last v* tag call for one (.releaserc.json).
+    permissions:
+      contents: write
+
+    # The tag semantic-release made (from @semantic-release/exec's successCmd),
+    # empty when there was no release.
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - id: release
+        run: >-
+          npx --yes
+          -p semantic-release@26.0.0-beta.5
+          -p conventional-changelog-conventionalcommits@10.4.1
+          -p @semantic-release/exec@7.1.0
+          semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # npm says the 26 beta doesn't meet exec's semantic-release >=24.1.0
+          # peer range, as prereleases never match it. It works fine.
+          npm_config_legacy_peer_deps: "true"
+
+  image:
+    name: Build and push the image
+    needs: release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+
     permissions:
       contents: read
       packages: write
+
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The release job's tag is read back with git.
+          fetch-depth: 0
+
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      # Sets KO_DOCKER_REPO=ghcr.io/<owner>/<repo> and logs in with GITHUB_TOKEN.
+
+      # With KO_DOCKER_REPO unset, this logs in to ghcr.io with GITHUB_TOKEN
+      # and sets KO_DOCKER_REPO to ghcr.io/edholm/box-jointer.
       - uses: ko-build/setup-ko@v0.10
+        with:
+          version: v0.19.1
+
+      # Tags the image with the short commit SHA, the release version if this
+      # commit has one, and latest. Platforms and ldflags are in .ko.yaml.
+      # --sbom=none skips the SBOM ko would otherwise push as an extra image.
       - name: Build and push
+        env:
+          RELEASE_TAG: ${{ needs.release.outputs.tag }}
         run: |
-          ko build --bare \
-            --platform=linux/amd64,linux/arm64 \
-            --tags="latest,${GITHUB_SHA}" \
+          git fetch --tags --force
+          export VERSION="${RELEASE_TAG:-$(git describe --tags --always)}"
+          tags="$(git rev-parse --short HEAD)${RELEASE_TAG:+,$RELEASE_TAG},latest"
+          ko build --bare --sbom=none --tags="$tags" \
             --image-label="org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             --image-label="org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --image-label="org.opencontainers.image.version=${VERSION}" \
             .
+
+  deploy:
+    name: Deploy
+    # Only releases are deployed, by the tag semantic-release made.
+    needs: [release, image]
+    if: needs.release.outputs.tag != ''
+    uses: ./.github/workflows/deploy.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}
+    secrets: inherit

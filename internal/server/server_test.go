@@ -14,7 +14,7 @@ import (
 func newTestServer() http.Handler {
 	return New(fstest.MapFS{
 		"index.html": {Data: []byte("<!doctype html><title>box-jointer</title>")},
-	})
+	}, "v1.2.3")
 }
 
 func get(t *testing.T, h http.Handler, url string) *httptest.ResponseRecorder {
@@ -119,5 +119,16 @@ func TestMethodNotAllowed(t *testing.T) {
 	newTestServer().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/plan?width=100", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("POST status = %d, want 405", rec.Code)
+	}
+}
+
+func TestHealth(t *testing.T) {
+	rec := get(t, newTestServer(), "/health")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	h := decode[map[string]string](t, rec)
+	if h["status"] != "ok" || h["version"] != "v1.2.3" {
+		t.Errorf("health = %v", h)
 	}
 }

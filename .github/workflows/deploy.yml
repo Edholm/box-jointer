@@ -1,0 +1,53 @@
+name: Deploy
+
+# Runs after a master build that made a release (from ci.yml), or by hand from
+# the Actions tab to deploy or roll back to any release in
+# ghcr.io/edholm/box-jointer.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, e.g. v1.2.3
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to production
+    runs-on: ubuntu-latest
+    # One deploy at a time, and a newer one waits instead of cancelling one
+    # that is halfway done.
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+
+    steps:
+      # Only release versions are deployed, never commit SHAs or latest.
+      - name: Check the tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Not a release tag: $TAG"; exit 1; }
+
+      - uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      # The boxjoints user's login shell only runs `deploy <tag>` and `status`,
+      # and checks the tag. Container logs stay on the server, as this repo's
+      # CI logs are public.
+      - name: Deploy ${{ inputs.tag }}
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          TAG: ${{ inputs.tag }}
+        run: ssh -o StrictHostKeyChecking=accept-new "boxjoints@$DEPLOY_HOST" deploy "$TAG"

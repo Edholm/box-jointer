@@ -74,6 +74,20 @@ every push to `master`:
 docker run --rm -p 8080:8080 ghcr.io/edholm/box-jointer:latest
 ```
 
+## Releases and deploys
+
+Every push to `master` runs the tests. If the
+[Conventional Commits](https://www.conventionalcommits.org) since the last `v*`
+tag call for a release, semantic-release tags it and creates a GitHub release.
+CI then pushes the image (tagged with the short SHA, the release version and
+`latest`) and deploys the release over Tailscale SSH as the `boxjoints` user:
+`ssh boxjoints@$DEPLOY_HOST deploy <tag>`. To roll back, run the **Deploy**
+workflow by hand with an older tag.
+
+Needed repository secrets: `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` (a Tailscale
+OAuth client that may use `tag:ci`) and `DEPLOY_HOST`. [compose.yaml](compose.yaml)
+runs the image with a health check (`box-jointer healthcheck`).
+
 ## Disclaimer
 
 This is an independent project with no affiliation to Woodpeckers. Always
