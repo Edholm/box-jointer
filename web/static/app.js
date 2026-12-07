@@ -705,8 +705,47 @@ function fitToBoard() {
   state.layout = l;
 }
 
+// ---------- Theme ----------
+// The theme is "auto" (follow the system), "light" or "dark". index.html
+// applies the saved choice before the first paint; this keeps the switch in
+// step and saves changes.
+const THEME_KEY = "box-jointer:theme";
+
+function renderTheme() {
+  const current = document.documentElement.dataset.theme || "auto";
+  document.querySelectorAll("[data-theme-choice]").forEach((b) => {
+    b.setAttribute("aria-checked", String(b.dataset.themeChoice === current));
+  });
+}
+
+function setTheme(choice) {
+  if (choice === "light" || choice === "dark") {
+    document.documentElement.dataset.theme = choice;
+  } else {
+    delete document.documentElement.dataset.theme;
+  }
+  try {
+    if (choice === "auto") localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, choice);
+  } catch {}
+  renderTheme();
+}
+
+function bindTheme() {
+  $("#theme").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-theme-choice]");
+    if (b) setTheme(b.dataset.themeChoice);
+  });
+  // Follow a change made in another tab.
+  window.addEventListener("storage", (e) => {
+    if (e.key === THEME_KEY) setTheme(e.newValue || "auto");
+  });
+  renderTheme();
+}
+
 // ---------- Init ----------
 async function init() {
+  bindTheme();
   try {
     cfg = await (await fetch("/api/config")).json();
   } catch (err) {
