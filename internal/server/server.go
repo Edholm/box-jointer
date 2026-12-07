@@ -39,7 +39,7 @@ func New(static fs.FS, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/plan", handlePlan)
 	mux.HandleFunc("GET /{$}", s.handleIndex)
 	mux.HandleFunc("GET /og.png", handleOGImage)
-	mux.Handle("GET /", http.FileServerFS(static))
+	mux.Handle("GET /", s.staticHandler())
 	return mux
 }
 

@@ -275,14 +275,11 @@ function renderEditor() {
 
   // Key strip. data-key is the index into orientations(); the key number is
   // one more. Key 1 must face the user, so it can't be flipped.
-  const strip = $("#keys");
-  const scroll = strip.scrollLeft;
-  strip.innerHTML = keyStripHTML(state.layout, {
+  setKeepingScroll($("#keys"), keyStripHTML(state.layout, {
     attr: (i) => `data-key="${i}" ${i === 0 ? "disabled" : ""}`,
     label: (i, o) => (i === 0 ? "Key 1, must face you" : `Key ${i + 1}, faces ${faceText(o)}`),
     cls: (i, run) => (shortRuns.has(run) ? "short" : ""),
-  });
-  strip.scrollLeft = scroll;
+  }));
 
   // Run list.
   $("#runs").innerHTML = state.layout
@@ -307,6 +304,20 @@ function renderEditor() {
 }
 
 const faceText = (o) => (o === TOWARD ? "you" : "the table");
+
+// setKeepingScroll replaces el's content without losing its horizontal
+// scroll. Reading scrollLeft forces a layout, so it's skipped on the first
+// render, when there is nothing to keep (and the stylesheet may still be
+// loading).
+function setKeepingScroll(el, html) {
+  if (!el.childElementCount) {
+    el.innerHTML = html;
+    return;
+  }
+  const scroll = el.scrollLeft;
+  el.innerHTML = html;
+  el.scrollLeft = scroll;
+}
 
 // keyStripHTML draws the template seen from above: the fixed stop (key 0),
 // then one button per key in the layout. opts adds attributes, an aria-label
@@ -573,14 +584,11 @@ function renderTransfer() {
   $("#transfer-progress").textContent = n === total ? `All ${total} keys set ✓` : `${n} of ${total} keys set`;
   $("#transfer-bar").style.width = `${total ? (100 * n) / total : 0}%`;
 
-  const strip = $("#transfer-keys");
-  const scroll = strip.scrollLeft;
-  strip.innerHTML = keyStripHTML(state.layout, {
+  setKeepingScroll($("#transfer-keys"), keyStripHTML(state.layout, {
     attr: (i) => `data-tkey="${i}" aria-pressed="${transfer.done.has(i)}"`,
     label: (i, o) => `Key ${i + 1}: face ${faceText(o)}${transfer.done.has(i) ? ", done" : ""}`,
     cls: (i) => (transfer.done.has(i) ? "done" : ""),
-  });
-  strip.scrollLeft = scroll;
+  }));
 
   $("#transfer-runs").innerHTML = keyRanges(state.layout)
     .map(({ from, to, o }, r) => {

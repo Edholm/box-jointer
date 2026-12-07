@@ -108,7 +108,7 @@ func (s *srv) handleIndex(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "index.html missing", http.StatusInternalServerError)
 		return
 	}
-	tmpl, err := template.New("index").Parse(string(src))
+	tmpl, err := template.New("index").Funcs(template.FuncMap{"asset": s.assetURL}).Parse(string(src))
 	if err != nil {
 		log.Printf("parse index.html: %v", err)
 		http.Error(w, "bad index.html", http.StatusInternalServerError)
@@ -131,6 +131,7 @@ func (s *srv) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", cacheRevalidate)
 	_, _ = buf.WriteTo(w)
 }
 
