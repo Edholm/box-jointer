@@ -1,7 +1,8 @@
 # box-jointer
 
 A mobile-first web app for planning box joint layouts on the
-**Woodpeckers Adjusta-Joint** box joint sled.
+**Woodpeckers Adjusta-Joint** box joint sled. Live at
+https://boxjoints.edholm.dev.
 
 Enter your board width, pick one of the suggested layouts or draw your own
 finger by finger, and print a template that shows exactly which way to flip
@@ -52,6 +53,10 @@ From the owner's manual (rev. 012226):
   the key grid.
 - A 3D preview of the finished box (three.js): set the length, depth and board
   thickness, rotate or zoom, and pull the boards apart to see the joint.
+- Link previews: shared links unfurl in Slack and similar apps with a
+  description of the layout and an image of both boards (Open Graph tags,
+  `/og.png`). Links point at https://boxjoints.edholm.dev; set `-base-url` /
+  `BOX_JOINTER_BASE_URL` to host it elsewhere (empty uses the request's host).
 - A printable template: a key-by-key flip chart (towards you or towards the
   table) numbered 1–62 from the fence end, a drawing of both boards
   (A and B), and a scale check.

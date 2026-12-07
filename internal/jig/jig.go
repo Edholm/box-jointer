@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
+	"strings"
 )
 
 const (
@@ -196,4 +198,36 @@ func MMToKeys(mm float64) int { return int(math.Round(mm / KeyPitchMM)) }
 // IsAligned reports whether mm is within AlignToleranceMM of a whole key.
 func IsAligned(mm float64) bool {
 	return math.Abs(mm-KeysToMM(MMToKeys(mm))) <= AlignToleranceMM
+}
+
+// ParseLayout parses runs separated by dots, as in "5.4.4", the format the UI
+// keeps in its URL. It only checks the syntax and that the layout fits the
+// template; use Validate for the blade's rules.
+func ParseLayout(s string) (Layout, error) {
+	if s == "" {
+		return nil, errors.New("empty layout")
+	}
+	var l Layout
+	total := 0
+	for part := range strings.SplitSeq(s, ".") {
+		n, err := strconv.Atoi(part)
+		if err != nil || n <= 0 {
+			return nil, fmt.Errorf("bad run %q", part)
+		}
+		total += n
+		if total > MaxKeys {
+			return nil, ErrTooWide
+		}
+		l = append(l, n)
+	}
+	return l, nil
+}
+
+// String formats the layout as ParseLayout reads it.
+func (l Layout) String() string {
+	parts := make([]string, len(l))
+	for i, r := range l {
+		parts[i] = strconv.Itoa(r)
+	}
+	return strings.Join(parts, ".")
 }

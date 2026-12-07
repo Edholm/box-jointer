@@ -8,6 +8,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -27,10 +28,26 @@ import (
 // version is set at build time (see .ko.yaml).
 var version = "dev"
 
+// defaultBaseURL is where the app is hosted.
+const defaultBaseURL = "https://boxjoints.edholm.dev"
+
+func isFlagSet(name string) bool {
+	set := false
+	flag.Visit(func(f *flag.Flag) { set = set || f.Name == name })
+	return set
+}
+
 func main() {
 	addr := flag.String("addr", ":8080", "address to listen on")
 	dev := flag.Bool("dev", false, "serve UI files from web/static on disk instead of the embedded copy")
+	baseURL := flag.String("base-url", cmp.Or(os.Getenv("BOX_JOINTER_BASE_URL"), defaultBaseURL),
+		"public URL for link previews; empty uses the request's host (env BOX_JOINTER_BASE_URL; -dev defaults to empty)")
 	flag.Parse()
+
+	// In -dev, links point at the dev server unless -base-url is given.
+	if *dev && !isFlagSet("base-url") && os.Getenv("BOX_JOINTER_BASE_URL") == "" {
+		*baseURL = ""
+	}
 
 	if flag.Arg(0) == "healthcheck" {
 		if err := healthcheck(*addr); err != nil {
@@ -47,7 +64,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           server.New(static, version),
+		Handler:           server.New(static, server.Options{Version: version, BaseURL: *baseURL}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

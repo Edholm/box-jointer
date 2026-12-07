@@ -9,6 +9,10 @@ services:
   box-jointer:
     image: ${BOX_JOINTER_IMAGE:-ghcr.io/edholm/box-jointer}:${TAG:-latest}
     restart: always
+    environment:
+      # Public URL for link previews (Slack etc.). Unset means the default,
+      # https://boxjoints.edholm.dev.
+      BOX_JOINTER_BASE_URL:
     ports:
       - ${APP_PORT:-8080}:8080
     healthcheck:

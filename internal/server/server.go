@@ -12,15 +12,33 @@ import (
 	"github.com/Edholm/box-jointer/internal/jig"
 )
 
+// Options configures the server.
+type Options struct {
+	// Version is reported by /health.
+	Version string
+	// BaseURL, such as https://boxjoints.example.com, is used for absolute
+	// links in link-preview meta tags. Empty means the request's own host.
+	BaseURL string
+}
+
+type srv struct {
+	static fs.FS
+	opts   Options
+}
+
 // New returns the app's HTTP handler. static holds the UI files, with
-// index.html at its root; version is reported by /health.
-func New(static fs.FS, version string) http.Handler {
+// index.html at its root. index.html is rendered as an html/template (see
+// meta.go).
+func New(static fs.FS, opts Options) http.Handler {
+	s := &srv{static: static, opts: opts}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": version})
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": opts.Version})
 	})
 	mux.HandleFunc("GET /api/config", handleConfig)
 	mux.HandleFunc("GET /api/plan", handlePlan)
+	mux.HandleFunc("GET /{$}", s.handleIndex)
+	mux.HandleFunc("GET /og.png", handleOGImage)
 	mux.Handle("GET /", http.FileServerFS(static))
 	return mux
 }

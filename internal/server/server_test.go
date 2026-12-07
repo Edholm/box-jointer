@@ -13,8 +13,11 @@ import (
 
 func newTestServer() http.Handler {
 	return New(fstest.MapFS{
-		"index.html": {Data: []byte("<!doctype html><title>box-jointer</title>")},
-	}, "v1.2.3")
+		"index.html": {Data: []byte(`<!doctype html><title>{{.Title}}</title>` +
+			`<meta property="og:description" content="{{.Description}}">` +
+			`<meta property="og:url" content="{{.URL}}">` +
+			`<meta property="og:image" content="{{.Image}}">`)},
+	}, Options{Version: "v1.2.3"})
 }
 
 func get(t *testing.T, h http.Handler, url string) *httptest.ResponseRecorder {
@@ -109,7 +112,7 @@ func TestPlanBadRequest(t *testing.T) {
 
 func TestStatic(t *testing.T) {
 	rec := get(t, newTestServer(), "/")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "box-jointer") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<title>Box Jointer") {
 		t.Errorf("GET / = %d %q", rec.Code, rec.Body)
 	}
 }

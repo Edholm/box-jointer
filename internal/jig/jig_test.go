@@ -146,3 +146,30 @@ func TestIsAligned(t *testing.T) {
 		}
 	}
 }
+
+func TestParseLayout(t *testing.T) {
+	tests := []struct {
+		in      string
+		want    Layout
+		wantErr bool
+	}{
+		{"5.4.4", Layout{5, 4, 4}, false},
+		{"63", Layout{63}, false},
+		{"21.21.21", Layout{21, 21, 21}, false},
+		{"", nil, true},
+		{"5..4", nil, true},
+		{"5.0.4", nil, true},
+		{"5.-1", nil, true},
+		{"a.b", nil, true},
+		{"32.32", nil, true},
+	}
+	for _, tt := range tests {
+		got, err := ParseLayout(tt.in)
+		if (err != nil) != tt.wantErr || !slices.Equal(got, tt.want) {
+			t.Errorf("ParseLayout(%q) = %v, %v; want %v, err=%v", tt.in, got, err, tt.want, tt.wantErr)
+		}
+		if err == nil && got.String() != tt.in {
+			t.Errorf("String() = %q, want %q", got.String(), tt.in)
+		}
+	}
+}
