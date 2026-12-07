@@ -5,8 +5,8 @@ A mobile-first web app for planning box joint layouts on the
 https://boxjoints.edholm.dev.
 
 Enter your board width, pick one of the suggested layouts or draw your own
-finger by finger, and print a template that shows exactly which way to flip
-each of the jig's 62 adjustable keys.
+key by key, then follow a checklist (or a printed template) that shows exactly
+which way to flip each of the jig's 62 adjustable keys.
 
 Measurements are shown in **millimetres by default**. The jig itself is
 imperial (1/8" keys), and an imperial toggle is planned.
@@ -40,27 +40,35 @@ From the owner's manual (rev. 012226):
 - **Fit:** fine-tuned by turning the tapered stylus. Each click is 0.0015"
   (about 0.04 mm).
 
-## Features (planned)
+## Features
 
-- Board width input in mm (inches later), snapped to whole keys.
+- Board width input in mm, snapped to whole keys. The leftover is shown so you
+  know how much the last finger is trimmed or extended.
 - **Width recommendation**: if your width doesn't line up with the keys, the app
   suggests the nearest widths that do (one narrower, one wider), so the end
-  fingers come out full width. It can also suggest widths that give a
+  fingers come out full width. It also suggests widths that give a
   symmetrical joint.
 - Blade selection (1/8", 3/16", 1/4"), which sets the minimum finger width.
-- Suggested layouts: equal fingers, wide sockets with narrow fingers, graduated
-  fingers, and so on.
-- An interactive editor that works on a phone: tap or drag to resize fingers on
-  the key grid.
+- Suggested layouts with equal fingers, from fine to coarse.
+- An editor that works on a phone: a top-down view of the template keys, like
+  looking down at the jig, where you tap a key to flip it, plus a list of runs
+  you can grow or shrink a key at a time. Layouts that break the jig's rules
+  are flagged.
+- **Transfer to jig**: a full-screen checklist of the keys to set. Tap a key
+  (or a whole run) once it's set on the jig; progress is saved per layout and
+  the screen stays on where the phone allows it.
 - A 3D preview of the finished box (three.js): set the length, depth and board
   thickness, rotate or zoom, and pull the boards apart to see the joint.
-- Link previews: shared links unfurl in Slack and similar apps with a
-  description of the layout and an image of both boards (Open Graph tags,
-  `/og.png`). Links point at https://boxjoints.edholm.dev; set `-base-url` /
-  `BOX_JOINTER_BASE_URL` to host it elsewhere (empty uses the request's host).
-- A printable template: a key-by-key flip chart (towards you or towards the
-  table) numbered 1–62 from the fence end, a drawing of both boards
-  (A and B), and a scale check.
+- A printable template: the keys at 1:1 seen from above, numbered 1–62 from the
+  fence end, a list of runs, a drawing of both boards (A and B) and a scale
+  check ruler.
+- Shareable links: the layout is kept in the URL. Shared links unfurl in Slack
+  and similar apps with a description of the layout and an image of both
+  boards (Open Graph tags, `/og.png`). Links point at
+  https://boxjoints.edholm.dev; set `-base-url` / `BOX_JOINTER_BASE_URL` to
+  host it elsewhere (empty uses the request's host).
+
+Planned: an imperial toggle (fractions such as 1-3/8").
 
 ## Running
 
