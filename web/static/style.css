@@ -304,7 +304,12 @@ dialog.transfer::backdrop { background: rgba(0, 0, 0, .6); }
 /* ---------- 3D preview ---------- */
 .dims { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .dims .field { margin-bottom: 8px; }
-.dims input[type=number] { font-size: 1.05rem; padding: 8px; }
+.dims input { font-size: 1.05rem; padding: 8px; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0 0 4px; cursor: pointer; }
+.check input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+.bottom-info { font-size: .9rem; color: var(--muted); }
+.bottom-info p { margin: 0 0 6px; }
+.bottom-info .warn { background: var(--warn-bg); color: var(--ink); padding: 8px 10px; border-radius: 8px; }
 #show-3d { width: 100%; }
 .preview {
   width: 100%;

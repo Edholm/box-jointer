@@ -120,7 +120,9 @@ const state = {
   layout: [],
   plan: null,
   // Finished box for the 3D preview: outside length and depth, board thickness.
-  box: { length: 300, depth: 200, thickness: 12 },
+  box: { length: 300, depth: 200, thickness: 15 },
+  // Bottom panel set in a groove: shown in the 3D preview with its thickness.
+  bottom: { on: true, thickness: 6 },
 };
 
 const minRun = () => cfg.blades.find((b) => b.id === state.blade).minRun;
@@ -491,6 +493,17 @@ function shareParams() {
   q.set("bl", mmParam(state.box.length));
   q.set("bd", mmParam(state.box.depth));
   q.set("bt", mmParam(state.box.thickness));
+  q.set("bb", state.bottom.on ? mmParam(state.bottom.thickness) : "0");
+  return q.toString();
+}
+
+const DEFAULT_BOTTOM_MM = 6;
+
+// normalizeParams fills in parameters added after a link or saved layout was
+// made, so comparing it with shareParams() only finds real edits.
+function normalizeParams(params) {
+  const q = new URLSearchParams(params);
+  if (!q.has("bb")) q.set("bb", mmParam(DEFAULT_BOTTOM_MM));
   return q.toString();
 }
 
@@ -519,6 +532,11 @@ function applyParams(q) {
     const v = parseFloat(q.get(key));
     if (v > 0) state.box[field] = v;
   }
+  // bb is the bottom panel thickness; 0 means no bottom. Links and saved
+  // layouts from before the bottom option get the default.
+  const bb = q.has("bb") ? parseFloat(q.get("bb")) : DEFAULT_BOTTOM_MM;
+  state.bottom.on = bb > 0;
+  if (bb > 0) state.bottom.thickness = bb;
 }
 
 // ---------- API ----------
@@ -629,6 +647,19 @@ function bind() {
       }
     });
   }
+  $("#bottom-on").addEventListener("change", (e) => {
+    state.bottom.on = e.target.checked;
+    renderBox();
+    syncURL();
+  });
+  $("#bottom-thickness").addEventListener("input", (e) => {
+    const v = units.parse(e.target.value);
+    if (v > 0) {
+      state.bottom.thickness = v;
+      renderBox();
+      syncURL();
+    }
+  });
   $("#show-3d").addEventListener("click", openPreview);
   $("#reset-view").addEventListener("click", () => {
     preview?.resetView();
@@ -758,9 +789,107 @@ function boxIssue() {
   return "";
 }
 
+// Bottom groove. The groove must sit wholly inside one run, or it comes out
+// through a finger's end grain at the corners. In that run one pair of
+// boards has a socket and the other a finger: on the socket boards the groove
+// runs straight through and its ends disappear inside the joint; on the
+// finger boards it stops short of the end.
+//
+// It goes in the lowest finger of the shorter boards (so those get the
+// stopped groove) that leaves at least BOTTOM_REST_MM of wood under it, low
+// in that finger. If the panel is thicker than the groove can be there, the
+// groove takes what fits and the panel's edges are rabbeted to a tongue.
+const BOTTOM_WALL_MM = 1; // the least wood between the groove and a run's edge
+const BOTTOM_REST_MM = 5; // the least wood below the groove
+const BOTTOM_MIN_GROOVE_MM = 3; // the narrowest groove worth cutting
+const BOTTOM_GAP_MM = 0.5; // clearance at each panel edge for wood movement
+
+// grooveIn returns where a groove for a panel bt thick goes in run i:
+// { y0, width }, or null if not even BOTTOM_MIN_GROOVE_MM fits.
+function grooveIn(i, bt) {
+  const start = keysToMM(sum(state.layout.slice(0, i)));
+  const end = start + keysToMM(state.layout[i]);
+  const width = Math.min(bt, Math.floor((end - Math.max(start + BOTTOM_WALL_MM, BOTTOM_REST_MM) - BOTTOM_WALL_MM) * 2) / 2);
+  if (width < BOTTOM_MIN_GROOVE_MM) return null;
+  // Low in the run: about 2 mm above its start, less in a tight run.
+  const margin = Math.min(2, Math.max(BOTTOM_WALL_MM, (end - start - width) / 2));
+  return { y0: Math.max(start + margin, BOTTOM_REST_MM), width };
+}
+
+function bottomPlan() {
+  if (!state.bottom.on || !state.layout.length) return null;
+  const t = state.box.thickness;
+  const bt = state.bottom.thickness;
+  const depth = t / 2; // half the board thickness
+  // The front and back are board A (fingers on even runs), the sides board B.
+  const shortBoard = state.box.depth <= state.box.length ? "b" : "a";
+  const fingerOf = (i) => (runOrientation(i) === TOWARD ? "a" : "b");
+  const runs = state.layout.map((_, i) => i);
+  let run = runs.find((i) => fingerOf(i) === shortBoard && grooveIn(i, bt));
+  if (run === undefined) run = runs.find((i) => grooveIn(i, bt));
+  if (run === undefined) return { fits: false, thickness: bt, shortBoard };
+  const g = grooveIn(run, bt);
+  const firstKey = sum(state.layout.slice(0, run));
+  const runKeys = state.layout[run];
+  const reach = t - depth + BOTTOM_GAP_MM;
+  return {
+    fits: true,
+    thickness: bt,
+    groove: g.width,
+    depth,
+    y0: g.y0,
+    gap: BOTTOM_GAP_MM,
+    shortBoard,
+    onShort: fingerOf(run) === shortBoard,
+    keys: runKeys === 1 ? `key ${firstKey + 1}` : `keys ${firstKey + 1}–${firstKey + runKeys}`,
+    stoppedOn: fingerOf(run),
+    stopFromEnd: t - depth,
+    panelLength: state.box.length - 2 * reach,
+    panelDepth: state.box.depth - 2 * reach,
+  };
+}
+
+function bottomIssue() {
+  const bt = state.bottom.thickness;
+  if (!state.bottom.on) return "";
+  if (bt < 2 || bt > 25) return `Bottom thickness should be between ${units.len(2)} and ${units.len(25)}.`;
+  return "";
+}
+
+function renderBottomInfo(plan) {
+  const el = $("#bottom-info");
+  if (!plan) {
+    el.innerHTML = "";
+    return;
+  }
+  const names = { a: "the front and back (board A)", b: "the sides (board B)" };
+  if (!plan.fits) {
+    el.innerHTML = `<p class="warn">No finger leaves room for even a ${units.len(BOTTOM_MIN_GROOVE_MM)} groove with ${units.len(BOTTOM_REST_MM)} of wood under it. Widen the lower fingers.</p>`;
+    return;
+  }
+  const through = names[plan.stoppedOn === "a" ? "b" : "a"];
+  const stopped = names[plan.stoppedOn];
+  let html = "";
+  if (!plan.onShort) {
+    html += `<p class="warn">No finger on ${names[plan.shortBoard]} has room for the groove, so it goes in the lowest run that does.</p>`;
+  }
+  if (plan.groove < plan.thickness) {
+    html += `<p class="warn">The ${units.len(plan.thickness)} bottom is thicker than the groove can be in ${plan.keys} (${units.len(plan.groove)}). Rabbet the panel's edges on the top face to leave a ${units.len(plan.groove)} tongue, or use a thinner bottom.</p>`;
+  }
+  html +=
+    `<p>Cut the groove ${units.len(plan.groove)} wide and ${units.len(plan.depth)} deep, ${units.len(plan.y0)} up from the bottom edge, inside ${plan.keys}.</p>` +
+    `<p>Run it straight through on ${through}: its ends are hidden inside the joint. On ${stopped}, stop it ${units.len(plan.stopFromEnd)} from each end so it doesn't come out through the end fingers.</p>` +
+    `<p>Bottom panel: ${units.len(plan.panelLength)} × ${units.len(plan.panelDepth)}, leaving ${units.len(plan.gap)} at each edge. Let it float: don't glue it. For a solid wood panel, make it a few mm narrower across the grain so it can swell.</p>`;
+  el.innerHTML = html;
+}
+
 function renderBox() {
-  const issue = boxIssue();
+  const issue = boxIssue() || bottomIssue();
   $("#box-issue").innerHTML = issue ? `<p class="error">${issue}</p>` : "";
+  $("#bottom-fields").hidden = !state.bottom.on;
+  $("#bottom-on").checked = state.bottom.on;
+  const plan = issue ? null : bottomPlan();
+  renderBottomInfo(plan);
   if (!preview) return;
   const ok = !issue && validate(state.layout).errors.length === 0;
   preview.update({
@@ -768,6 +897,7 @@ function renderBox() {
     pitch: cfg.keyPitchMM,
     ...state.box,
     explode,
+    bottom: plan && plan.fits ? plan : null,
   });
 }
 
@@ -952,7 +1082,7 @@ function renderDesignStatus() {
     el.hidden = true;
     return;
   }
-  const edited = d.params !== shareParams();
+  const edited = normalizeParams(d.params) !== shareParams();
   el.innerHTML = `${esc(d.name)}${edited ? ' · <span class="edited">edited</span>' : ""}`;
   el.hidden = false;
 }
@@ -1278,6 +1408,7 @@ function syncInputs() {
   $("#box-length").value = units.input(state.box.length);
   $("#box-depth").value = units.input(state.box.depth);
   $("#box-thickness").value = units.input(state.box.thickness);
+  $("#bottom-thickness").value = units.input(state.bottom.thickness);
 }
 
 // ---------- Init ----------

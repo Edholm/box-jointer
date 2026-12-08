@@ -69,6 +69,9 @@ From the owner's manual (rev. 012226):
   another device.
 - A 3D preview of the finished box (three.js): set the length, depth and board
   thickness, rotate or zoom, and pull the boards apart to see the joint.
+  Optionally with a bottom panel in a groove: the app places the groove inside
+  the first run, where it is hidden in the joint, and says where to cut it and
+  how big to make the panel.
 - A printable template: the keys at 1:1 seen from above, numbered 1–62 from the
   fence end, a list of runs, a drawing of both boards (A and B) and a scale
   check ruler.

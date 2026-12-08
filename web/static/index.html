@@ -104,6 +104,15 @@
       <label class="field"><span>Thickness (<span data-unit-label>mm</span>)</span>
         <input id="box-thickness" type="text" inputmode="decimal" autocomplete="off" data-length></label>
     </div>
+    <label class="check">
+      <input id="bottom-on" type="checkbox" checked>
+      <span>Bottom panel in a groove</span>
+    </label>
+    <div id="bottom-fields">
+      <label class="field"><span>Bottom thickness (<span data-unit-label>mm</span>)</span>
+        <input id="bottom-thickness" type="text" inputmode="decimal" autocomplete="off" data-length></label>
+      <div id="bottom-info" class="bottom-info" aria-live="polite"></div>
+    </div>
     <div id="box-issue" class="issues" aria-live="polite"></div>
     <button id="show-3d" type="button">Show 3D preview</button>
     <div id="preview-wrap" hidden>
