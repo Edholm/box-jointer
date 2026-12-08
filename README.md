@@ -1,4 +1,4 @@
-# box-jointer
+# <img src="web/static/favicon.svg" width="32" height="32" alt=""> box-jointer
 
 <p align="center">
   <img src="docs/gopher-table-saw.svg" width="420"
