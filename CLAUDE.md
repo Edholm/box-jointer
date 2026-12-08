@@ -27,6 +27,9 @@ commit it**. Setting up the template is covered in its section 5 (p. 8–9).
   preview. Don't add a CDN dependency; the binary must work offline.
 - **Mobile-first**: design for a narrow touch screen first, with 44px minimum
   touch targets and no hover-only interactions.
+- **Tabs**: the page has three tabs, Layout, Box and Jig, kept in the URL
+  hash (`#box`). The share parameters stay in the query string, so keep the
+  hash when rewriting the URL.
 - **Units**: the UI defaults to **metric (mm)**, with inches (fractions such as
   1-3/8") under Options. Every length shown or typed goes through the `units`
   object in `app.js`; never hard-code "mm" or `"` elsewhere. State, the API,

@@ -54,6 +54,10 @@ const metric = {
   pitch(mm) {
     return `≈${mm.toFixed(2)} mm`;
   },
+  // Part sizes for a cut list, such as "300 × 100 × 15 mm", to 0.5 mm.
+  dims(...mms) {
+    return `${mms.map((mm) => trim((Math.round(mm * 2) / 2).toFixed(1))).join(" × ")} mm`;
+  },
   // Value for a length input.
   input(mm) {
     return mmParam(mm);
@@ -83,6 +87,9 @@ const imperial = {
   },
   pitch(mm) {
     return `≈${(mm / MM_PER_INCH).toFixed(4)}"`;
+  },
+  dims(...mms) {
+    return mms.map((mm) => fraction(mm / MM_PER_INCH, 32)).join(" × ");
   },
   // A fraction if the length is a whole 1/32", otherwise decimal inches.
   // Share links round to 0.1 mm (0.002"), so allow that much.
@@ -119,8 +126,9 @@ const state = {
   blade: "1-8",
   layout: [],
   plan: null,
-  // Finished box for the 3D preview: outside length and depth, board thickness.
-  box: { length: 300, depth: 200, thickness: 15 },
+  // The box maker: outside length and depth, board thickness, how many boxes
+  // and the saw kerf for the cut list. The box's height is the board width.
+  box: { length: 300, depth: 200, thickness: 15, count: 1, kerf: 3 },
   // Bottom panel set in a groove: shown in the 3D preview with its thickness.
   bottom: { on: true, thickness: 6 },
 };
@@ -389,9 +397,6 @@ function renderEditor() {
     .join("");
   $("#add-run").disabled = sum(state.layout) + minRun() > cfg.maxKeys;
   $("#fit").disabled = !state.plan?.fits || sum(state.layout) === state.plan.keys;
-  const blocked = errors.length > 0 || !state.layout.length;
-  $("#print").disabled = blocked;
-  $("#transfer").disabled = blocked;
 }
 
 const faceText = (o) => (o === TOWARD ? "you" : "the table");
@@ -489,7 +494,8 @@ function renderPrint() {
         <div class="scale">${rulerSVG(50)}</div>
         <p class="note">This line should measure exactly 50 mm. If it doesn't, print at 100% / "actual size".</p>
       </section>
-    </div>`;
+    </div>
+    ${cutListPrintHTML()}`;
 }
 
 // ---------- URL state ----------
@@ -502,23 +508,29 @@ function shareParams() {
   q.set("bd", mmParam(state.box.depth));
   q.set("bt", mmParam(state.box.thickness));
   q.set("bb", state.bottom.on ? mmParam(state.bottom.thickness) : "0");
+  q.set("bn", String(state.box.count));
+  q.set("bk", mmParam(state.box.kerf));
   return q.toString();
 }
 
 const DEFAULT_BOTTOM_MM = 6;
+const DEFAULT_COUNT = 1;
+const DEFAULT_KERF_MM = 3;
 
 // normalizeParams fills in parameters added after a link or saved layout was
 // made, so comparing it with shareParams() only finds real edits.
 function normalizeParams(params) {
   const q = new URLSearchParams(params);
   if (!q.has("bb")) q.set("bb", mmParam(DEFAULT_BOTTOM_MM));
+  if (!q.has("bn")) q.set("bn", String(DEFAULT_COUNT));
+  if (!q.has("bk")) q.set("bk", mmParam(DEFAULT_KERF_MM));
   return q.toString();
 }
 
 let lastParams = null;
 function syncURL() {
   const params = shareParams();
-  history.replaceState(null, "", `?${params}`);
+  history.replaceState(null, "", `?${params}${location.hash}`);
   // Any change after the first render counts as working on a layout.
   if (lastParams !== null && params !== lastParams) scheduleRecent();
   lastParams = params;
@@ -545,6 +557,11 @@ function applyParams(q) {
   const bb = q.has("bb") ? parseFloat(q.get("bb")) : DEFAULT_BOTTOM_MM;
   state.bottom.on = bb > 0;
   if (bb > 0) state.bottom.thickness = bb;
+  // bn is the number of boxes and bk the saw kerf, for the cut list.
+  const bn = parseInt(q.get("bn"), 10);
+  state.box.count = bn >= 1 ? bn : DEFAULT_COUNT;
+  const bk = q.has("bk") ? parseFloat(q.get("bk")) : DEFAULT_KERF_MM;
+  state.box.kerf = bk >= 0 ? bk : DEFAULT_KERF_MM;
 }
 
 // ---------- API ----------
@@ -580,11 +597,19 @@ function setWidth(mm, { immediate = false } = {}) {
 }
 
 function bind() {
+  // The board width and the box height are the same length, typed in either
+  // place: each field updates the other.
   const input = $("#width");
-  input.addEventListener("input", () => {
-    const v = units.parse(input.value);
-    if (v > 0) setWidth(v);
-  });
+  const height = $("#box-height");
+  for (const [el, other] of [[input, height], [height, input]]) {
+    el.addEventListener("input", () => {
+      const v = units.parse(el.value);
+      if (v > 0) {
+        other.value = units.input(v);
+        setWidth(v);
+      }
+    });
+  }
 
   document.addEventListener("click", (e) => {
     const t = e.target.closest("button");
@@ -599,6 +624,7 @@ function bind() {
     } else if (t.dataset.width) {
       const mm = parseFloat(t.dataset.width);
       input.value = units.input(mm);
+      height.value = units.input(mm);
       setWidth(mm, { immediate: true });
     } else if (t.dataset.suggestion) {
       state.layout = [...state.plan.suggestions[+t.dataset.suggestion]];
@@ -655,6 +681,22 @@ function bind() {
       }
     });
   }
+  $("#box-count").addEventListener("input", (e) => {
+    const v = parseInt(e.target.value, 10);
+    if (v >= 1 && v <= MAX_BOXES) {
+      state.box.count = v;
+      renderBox();
+      syncURL();
+    }
+  });
+  $("#box-kerf").addEventListener("input", (e) => {
+    const v = units.parse(e.target.value);
+    if (v >= 0 && v <= MAX_KERF_MM) {
+      state.box.kerf = v;
+      renderBox();
+      syncURL();
+    }
+  });
   $("#bottom-on").addEventListener("change", (e) => {
     state.bottom.on = e.target.checked;
     renderBox();
@@ -669,6 +711,7 @@ function bind() {
     }
   });
   $("#show-3d").addEventListener("click", openPreview);
+  window.addEventListener("hashchange", () => showTab(tabFromHash(), { scroll: true }));
   $("#reset-view").addEventListener("click", () => {
     preview?.resetView();
     renderBox();
@@ -779,6 +822,7 @@ function bindOptions() {
 
 function bindTransfer() {
   $("#transfer-view").addEventListener("close", () => {
+    renderJig();
     transfer.wakeLock?.release();
     transfer.wakeLock = null;
   });
@@ -906,7 +950,16 @@ function renderBox() {
   $("#bottom-on").checked = state.bottom.on;
   const plan = issue ? null : bottomPlan();
   renderBottomInfo(plan);
+  renderCutList(issue, plan);
+  renderJig();
+  updatePreview();
+}
+
+// updatePreview redraws the 3D box, on its own while it animates.
+function updatePreview() {
   if (!preview) return;
+  const issue = boxIssue() || bottomIssue();
+  const plan = issue ? null : bottomPlan();
   const ok = !issue && validate(state.layout).errors.length === 0;
   preview.update({
     layout: ok ? state.layout : [],
@@ -919,6 +972,8 @@ function renderBox() {
 
 async function openPreview() {
   const btn = $("#show-3d");
+  if (preview || btn.disabled) return;
+  btn.hidden = false;
   btn.disabled = true;
   btn.textContent = "Loading 3D…";
   try {
@@ -943,7 +998,7 @@ function toggleExplode() {
   const step = (now) => {
     const k = Math.min(1, (now - start) / 350);
     explode = from + (explodeTarget - from) * (1 - (1 - k) ** 3);
-    renderBox();
+    updatePreview();
     if (k < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
@@ -985,6 +1040,235 @@ function fitToBoard() {
     }
   }
   state.layout = l;
+}
+
+// ---------- Tabs ----------
+// The page has three tabs: the joint layout, the box maker and setting up the
+// jig. The tab is in the URL hash, so it survives a reload and the share
+// parameters in the query stay as they are.
+const TABS = ["layout", "box", "jig"];
+
+function tabFromHash() {
+  const t = location.hash.slice(1);
+  return TABS.includes(t) ? t : TABS[0];
+}
+
+function showTab(tab, { scroll = false } = {}) {
+  for (const el of document.querySelectorAll("[data-panel]")) el.hidden = el.dataset.panel !== tab;
+  for (const a of document.querySelectorAll("[data-tab]")) {
+    if (a.dataset.tab === tab) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  }
+  if (scroll) window.scrollTo(0, 0);
+  // three.js only loads once someone looks at the box.
+  if (tab === "box" && !preview) openPreview();
+}
+
+// ---------- Jig tab ----------
+function renderJig() {
+  const l = state.layout;
+  const blade = cfg.blades.find((b) => b.id === state.blade);
+  const total = sum(l);
+  $("#jig-summary").innerHTML = total
+    ? `Keys 1–${total}, ${l.length} runs, ${blade.name} blade. ${transferProgress(l)}`
+    : "Pick a layout first.";
+  setKeepingScroll($("#jig-keys"), keyStripHTML(l, {
+    attr: () => `disabled tabindex="-1"`,
+    label: (i, o) => `Key ${i + 1}, faces ${faceText(o)}`,
+    cls: () => "",
+  }));
+  $("#transfer").disabled = !total || validate(l).errors.length > 0;
+  $("#print").disabled = $("#transfer").disabled;
+
+  const n = state.box.count;
+  const plan = boxIssue() || bottomIssue() ? null : bottomPlan();
+  const steps = [
+    `Set the template with <b>Transfer to jig</b>, then dial in the fit on scrap of the same stock.`,
+    `<b>Board B</b>, template facing the table: the sides, ${2 * n} ${2 * n === 1 ? "piece" : "pieces"}. Cut the joint on both ends of each.`,
+    `Flip the template. <b>Board A</b>: the front and back, ${2 * n} pieces, both ends.`,
+  ];
+  if (plan?.fits) {
+    const through = plan.stoppedOn === "a" ? "B (sides)" : "A (front and back)";
+    const stopped = plan.stoppedOn === "a" ? "A (front and back)" : "B (sides)";
+    steps.push(
+      `Groove for the bottom, ${units.len(plan.groove)} wide and ${units.len(plan.depth)} deep, ${units.len(plan.y0)} up, inside ${plan.keys}: straight through on board ${through}, stopped ${units.len(plan.stopFromEnd)} from each end on board ${stopped}.`,
+      `Bottom ${n === 1 ? "panel" : `panels (${n})`}: ${units.dims(plan.panelLength, plan.panelDepth, plan.thickness)}${plan.groove < plan.thickness ? `, edges rabbeted to a ${units.len(plan.groove)} tongue` : ""}. Dry-fit, then glue the corners and let the bottom float.`,
+    );
+  } else {
+    steps.push("Dry-fit, then glue up.");
+  }
+  $("#cut-order").innerHTML = steps.map((st) => `<li>${st}</li>`).join("");
+}
+
+// ---------- Cut list ----------
+// Parts for the boxes, drawn to one scale, and how much board they take when
+// cut from one length per box in front, side, back, side order (so the grain
+// wraps around the corners), with a saw kerf after each part.
+const MAX_BOXES = 99;
+const MAX_KERF_MM = 10;
+
+function cutIssue() {
+  const { count, kerf } = state.box;
+  if (!(count >= 1 && count <= MAX_BOXES)) return `Make between 1 and ${MAX_BOXES} boxes.`;
+  if (!(kerf >= 0 && kerf <= MAX_KERF_MM)) return `The saw kerf should be between ${units.len(0)} and ${units.len(MAX_KERF_MM)}.`;
+  return "";
+}
+
+function cutParts(plan) {
+  const { length, depth, thickness, count } = state.box;
+  const H = state.width;
+  const parts = [
+    { id: "a", name: "Front and back", note: "board A", qty: 2 * count, len: length, wid: H, thk: thickness },
+    { id: "b", name: "Sides", note: "board B", qty: 2 * count, len: depth, wid: H, thk: thickness },
+  ];
+  if (plan?.fits) {
+    parts.push({
+      id: "bottom",
+      name: "Bottom",
+      note: plan.groove < plan.thickness ? `edges rabbeted to a ${units.len(plan.groove)} tongue` : "floats in the groove",
+      qty: count,
+      len: plan.panelLength,
+      wid: plan.panelDepth,
+      thk: plan.thickness,
+    });
+  }
+  return parts;
+}
+
+// partSVG draws a side of the box from the outside, in mm: the joint on both
+// ends (fingers reach the end, sockets stop the board thickness short) and the
+// bottom groove dashed, since it's on the inside.
+function partSVG(part, plan) {
+  const { len, wid: H, thk: t } = part;
+  const runs = [];
+  let y = 0;
+  state.layout.forEach((r, i) => {
+    if (y >= H) return;
+    const last = i === state.layout.length - 1;
+    const h = last ? H - y : Math.min(keysToMM(r), H - y);
+    runs.push({ y, h, finger: (runOrientation(i) === TOWARD ? "a" : "b") === part.id });
+    y += h;
+  });
+  // y counts up from the bottom (reference) edge; SVG y counts down.
+  const Y = (v) => H - v;
+  let d = "";
+  runs.forEach((r) => {
+    const x = r.finger ? 0 : t;
+    d += `${d ? "L" : "M"}${x} ${Y(r.y)} L${x} ${Y(r.y + r.h)} `;
+  });
+  [...runs].reverse().forEach((r) => {
+    const x = r.finger ? len : len - t;
+    d += `L${x} ${Y(r.y + r.h)} L${x} ${Y(r.y)} `;
+  });
+  d += "Z";
+  let groove = "";
+  if (plan?.fits) {
+    const stop = plan.stoppedOn === part.id ? plan.stopFromEnd : 0;
+    const through = plan.stoppedOn !== part.id;
+    const x0 = through ? t : stop;
+    groove = `<rect class="groove" x="${x0}" y="${Y(plan.y0 + plan.groove)}" width="${len - 2 * x0}" height="${plan.groove}"/>`;
+  }
+  return `<svg viewBox="-1 -1 ${len + 2} ${H + 2}" role="img" aria-label="${part.name}">
+    <path class="board-outline" d="${d}"/>${groove}</svg>`;
+}
+
+// panelSVG draws the bottom from above, with the rabbet's edge dashed if the
+// panel needs a tongue.
+function panelSVG(part, plan) {
+  const { len, wid } = part;
+  let rabbet = "";
+  if (plan.groove < plan.thickness) {
+    const r = plan.depth - plan.gap;
+    rabbet = `<rect class="groove" x="${r}" y="${r}" width="${len - 2 * r}" height="${wid - 2 * r}"/>`;
+  }
+  return `<svg viewBox="-1 -1 ${len + 2} ${wid + 2}" role="img" aria-label="Bottom panel">
+    <rect class="panel-outline" x="0" y="0" width="${len}" height="${wid}"/>${rabbet}</svg>`;
+}
+
+// stockSVG lays one box's parts along a board: front, side, back, side, each
+// followed by a saw kerf.
+function stockSVG(parts, kerf) {
+  const [a, b] = parts;
+  const order = [
+    [a, "Front"],
+    [b, "Side"],
+    [a, "Back"],
+    [b, "Side"],
+  ];
+  const H = a.wid;
+  let x = 0;
+  let body = "";
+  for (const [p, label] of order) {
+    body += `<rect class="board-outline stock-${p.id}" x="${x}" y="0" width="${p.len}" height="${H}"/>`;
+    body += `<text x="${x + p.len / 2}" y="${H / 2}" font-size="${Math.min(H * 0.4, p.len / 5)}" text-anchor="middle" dominant-baseline="central">${label}</text>`;
+    x += p.len;
+    if (kerf > 0) body += `<rect class="kerf" x="${x}" y="${-H * 0.08}" width="${kerf}" height="${H * 1.16}"/>`;
+    x += kerf;
+  }
+  return `<svg viewBox="-1 ${-H * 0.1} ${x + 2} ${H * 1.2}" role="img" aria-label="Parts for one box along one board">${body}</svg>`;
+}
+
+function stockLength() {
+  const { length, depth, count, kerf } = state.box;
+  const perBox = 2 * length + 2 * depth + 4 * kerf;
+  return { perBox, total: perBox * count, kerfs: 4 * count };
+}
+
+function renderCutList(issue, plan) {
+  const el = $("#cutlist");
+  issue = issue || cutIssue();
+  if (issue) {
+    el.innerHTML = `<p class="empty">${issue}</p>`;
+    return;
+  }
+  const parts = cutParts(plan);
+  const longest = Math.max(...parts.map((p) => p.len));
+  const n = state.box.count;
+  const rows = parts
+    .map((p) => {
+      const draw = p.id === "bottom" ? panelSVG(p, plan) : partSVG(p, plan);
+      return `<li>
+        <div class="part-head"><b>${p.name}</b><span class="qty">${p.qty}×</span></div>
+        <div class="part-size">${units.dims(p.len, p.wid, p.thk)} <small>· ${p.note}</small></div>
+        <div class="part-draw${p.id === "bottom" ? " panel" : ""}" style="width:${(100 * p.len) / longest}%">${draw}</div>
+      </li>`;
+    })
+    .join("");
+  const { perBox, total, kerfs } = stockLength();
+  const kerf = state.box.kerf;
+  el.innerHTML = `
+    <p class="hint">For ${n === 1 ? "one box" : `${n} boxes`}, drawn to scale from the outside. Dashed: the groove on the inside${plan?.fits && plan.groove < plan.thickness ? " and the rabbet on the bottom" : ""}.</p>
+    <ul class="parts">${rows}</ul>
+    <h3>From the board</h3>
+    <div class="stock">${stockSVG(parts, kerf)}</div>
+    <p class="hint">Each box takes ${units.len(perBox)} of ${units.len(state.width)} wide board${kerf > 0 ? `, with a ${units.size(kerf)} kerf after each part` : ""}. Cut the parts in this order and keep them together, so the grain wraps around the corners.</p>
+    <div class="totals">
+      <div><small>Board, ${units.len(state.width)} wide</small><b>${units.len(total)}</b></div>
+      <div><small>Crosscuts</small><b>${kerfs}</b></div>
+      ${plan?.fits ? `<div><small>Bottom stock, ${units.size(plan.thickness)}</small><b>${n} × ${units.dims(plan.panelLength, plan.panelDepth)}</b></div>` : ""}
+    </div>
+    <p class="hint">Add a little for squaring the first end and for a test piece.</p>`;
+}
+
+function cutListPrintHTML() {
+  const issue = boxIssue() || bottomIssue() || cutIssue();
+  if (issue) return "";
+  const plan = bottomPlan();
+  const parts = cutParts(plan);
+  const { perBox, total, kerfs } = stockLength();
+  const n = state.box.count;
+  const rows = parts
+    .map((p) => `<tr><td>${p.name} (${p.note})</td><td>${p.qty}</td><td>${units.dims(p.len, p.wid, p.thk)}</td></tr>`)
+    .join("");
+  const groove = plan?.fits
+    ? `<p class="note">Groove: ${units.len(plan.groove)} wide, ${units.len(plan.depth)} deep, ${units.len(plan.y0)} up from the bottom edge, inside ${plan.keys}. Through on board ${plan.stoppedOn === "a" ? "B" : "A"}; stopped ${units.len(plan.stopFromEnd)} from each end on board ${plan.stoppedOn.toUpperCase()}.</p>`
+    : "";
+  return `<section>
+      <h2>Cut list: ${n === 1 ? "1 box" : `${n} boxes`}, ${units.dims(state.box.length, state.box.depth, state.width)} outside</h2>
+      <table><thead><tr><th>Part</th><th>Qty</th><th>Size (L × W × T)</th></tr></thead><tbody>${rows}</tbody></table>
+      <p class="note">Board ${units.len(state.width)} wide: ${units.len(perBox)} per box, ${units.len(total)} in all with ${kerfs} cuts at ${units.size(state.box.kerf)} kerf. Cut front, side, back, side from one length so the grain wraps around.</p>
+      ${groove}
+    </section>`;
 }
 
 // ---------- Saved layouts ----------
@@ -1421,6 +1705,9 @@ function syncInputs() {
   for (const el of document.querySelectorAll("[data-unit-label]")) el.textContent = units.label;
   for (const el of document.querySelectorAll("[data-length]")) el.inputMode = units.inputMode;
   $("#width").value = units.input(state.width);
+  $("#box-height").value = units.input(state.width);
+  $("#box-count").value = String(state.box.count);
+  $("#box-kerf").value = units.input(state.box.kerf);
   $("#box-length").value = units.input(state.box.length);
   $("#box-depth").value = units.input(state.box.depth);
   $("#box-thickness").value = units.input(state.box.thickness);
@@ -1445,6 +1732,7 @@ async function init() {
   bindOptions();
   bindTransfer();
   bindDesigns();
+  showTab(tabFromHash());
   await loadPlan();
 }
 

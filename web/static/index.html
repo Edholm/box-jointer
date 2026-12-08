@@ -41,7 +41,20 @@
   </button>
 </header>
 
+<nav class="tabs" aria-label="Sections">
+  <a href="#layout" data-tab="layout">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 19V6h4v5h4V6h4v5h4V6h2v13Z"/></svg>
+    Layout</a>
+  <a href="#box" data-tab="box">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3 21 7.5v9L12 21l-9-4.5v-9Z M3 7.5 12 12l9-4.5 M12 12v9"/></svg>
+    Box</a>
+  <a href="#jig" data-tab="jig">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 10h18v4H3Z M6 5v5 M10 14v5 M14 5v5 M18 14v5"/></svg>
+    Jig</a>
+</nav>
+
 <main id="app">
+<div class="panel" data-panel="layout">
   <section class="card" aria-labelledby="board-h">
     <div class="card-head">
       <h2 id="board-h">Board</h2>
@@ -89,20 +102,27 @@
       <button id="add-run" type="button">Add run</button>
       <button id="fit" type="button">Fit to board</button>
     </div>
-    <p class="print-link"><button id="print" type="button" class="link">Print template</button>
-      <span>(or use your browser's print)</span></p>
   </section>
 
+</div>
+
+<div class="panel" data-panel="box" hidden>
   <section class="card" aria-labelledby="box-h">
-    <h2 id="box-h">3D preview</h2>
-    <p class="hint">The finished box: front and back are board A, the sides board B. Its height is the board width.</p>
+    <h2 id="box-h">Box maker</h2>
+    <p class="hint">Outside sizes of the finished box. The front and back are board A, the sides board B. The height is the board width, the same as on Layout.</p>
     <div class="dims">
       <label class="field"><span>Length (<span data-unit-label>mm</span>)</span>
         <input id="box-length" type="text" inputmode="decimal" autocomplete="off" data-length></label>
       <label class="field"><span>Depth (<span data-unit-label>mm</span>)</span>
         <input id="box-depth" type="text" inputmode="decimal" autocomplete="off" data-length></label>
+      <label class="field"><span>Height (<span data-unit-label>mm</span>)</span>
+        <input id="box-height" type="text" inputmode="decimal" autocomplete="off" data-length></label>
       <label class="field"><span>Thickness (<span data-unit-label>mm</span>)</span>
         <input id="box-thickness" type="text" inputmode="decimal" autocomplete="off" data-length></label>
+      <label class="field"><span>Boxes</span>
+        <input id="box-count" type="text" inputmode="numeric" autocomplete="off"></label>
+      <label class="field"><span>Saw kerf (<span data-unit-label>mm</span>)</span>
+        <input id="box-kerf" type="text" inputmode="decimal" autocomplete="off" data-length></label>
     </div>
     <label class="check">
       <input id="bottom-on" type="checkbox" checked>
@@ -114,7 +134,11 @@
       <div id="bottom-info" class="bottom-info" aria-live="polite"></div>
     </div>
     <div id="box-issue" class="issues" aria-live="polite"></div>
-    <button id="show-3d" type="button">Show 3D preview</button>
+  </section>
+
+  <section class="card" aria-labelledby="preview-h">
+    <h2 id="preview-h">3D preview</h2>
+    <button id="show-3d" type="button" hidden>Show 3D preview</button>
     <div id="preview-wrap" hidden>
       <div id="preview" class="preview" aria-label="3D preview of the box. Drag to rotate, pinch to zoom."></div>
       <div class="row">
@@ -124,9 +148,34 @@
     </div>
   </section>
 
-  <div class="actions">
-    <button id="transfer" type="button" class="primary">Transfer to jig</button>
-  </div>
+  <section class="card" aria-labelledby="cut-h">
+    <h2 id="cut-h">Cut list</h2>
+    <div id="cutlist" class="cutlist"></div>
+  </section>
+</div>
+
+<div class="panel" data-panel="jig" hidden>
+  <section class="card" aria-labelledby="jig-h">
+    <h2 id="jig-h">Set up the jig</h2>
+    <p id="jig-summary" class="hint"></p>
+    <p class="side-label" aria-hidden="true">↑ Table side</p>
+    <div id="jig-keys" class="keys" role="img" aria-label="Template keys"></div>
+    <p class="side-label" aria-hidden="true">↓ Your side</p>
+    <button id="transfer" type="button" class="primary wide">Transfer to jig</button>
+    <p class="hint">Key by key, marking each one done. Progress is kept on this device.</p>
+  </section>
+
+  <section class="card" aria-labelledby="order-h">
+    <h2 id="order-h">Cut order</h2>
+    <ol id="cut-order" class="cut-order"></ol>
+  </section>
+
+  <section class="card" aria-labelledby="print-h">
+    <h2 id="print-h">Print</h2>
+    <p class="hint">The template at 1:1 with a scale check, the key settings, the cut list and the groove.</p>
+    <button id="print" type="button" class="wide">Print template and cut list</button>
+  </section>
+</div>
 </main>
 
 <footer class="foot">

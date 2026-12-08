@@ -69,14 +69,25 @@ From the owner's manual (rev. 012226):
   the Saved panel, which also lists the last ten layouts you worked on. They
   are kept in the browser on that device; use Copy link to move one to
   another device.
-- A 3D preview of the finished box (three.js): set the length, depth and board
-  thickness, rotate or zoom, and pull the boards apart to see the joint.
-  Optionally with a bottom panel in a groove: the app places the groove inside
-  the first run, where it is hidden in the joint, and says where to cut it and
-  how big to make the panel.
+- **Three tabs**: Layout (the joint), Box (the box maker) and Jig (setting up
+  and cutting). On a phone the tabs are at the bottom of the screen.
+- **Box maker**: enter the box's outside length, depth and height (the height
+  is the board width), the board thickness, how many boxes and your saw kerf.
+  - A 3D preview of the finished box (three.js): rotate or zoom, and pull the
+    boards apart to see the joint.
+  - Optionally a bottom panel in a groove. The groove goes in the lowest
+    finger of the short sides that leaves 5 mm of wood under it, hidden inside
+    the joint. The app says where to cut it, how big to make the panel and
+    when it needs a rabbet.
+  - A cut list drawn to scale: each part with its joint and groove, the
+    bottom, and how the parts lay out along one board per box (front, side,
+    back, side, so the grain wraps around), with the kerf after each part and
+    the total length of board.
+- **Jig**: the template keys, Transfer to jig, the cut order (board B, flip,
+  board A, grooves, bottoms) and printing.
 - A printable template: the keys at 1:1 seen from above, numbered 1–62 from the
-  fence end, a list of runs, a drawing of both boards (A and B) and a scale
-  check ruler.
+  fence end, a list of runs, a drawing of both boards (A and B), a scale check
+  ruler and the cut list.
 - Shareable links: the layout is kept in the URL. Shared links unfurl in Slack
   and similar apps with a description of the layout and an image of both
   boards (Open Graph tags, `/og.png`). Links point at
