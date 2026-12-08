@@ -356,8 +356,9 @@ function renderEditor() {
     errors.map((e) => `<p class="error">${e}</p>`).join("") + warnings.map((w) => `<p class="warn">${w}</p>`).join("");
 
   if (state.layout.length) {
-    $("#board-a").innerHTML = `<p class="board-label">Board A · cut with the template facing you</p>${boardSVG(state.layout, TOWARD)}`;
-    $("#board-b").innerHTML = `<p class="board-label">Board B · cut with the template facing the table</p>${boardSVG(state.layout, AWAY)}`;
+    // Board B first: the manual cuts it first, with the template as set.
+    $("#board-b").innerHTML = `<p class="board-label">Board B · 1st cut, template facing the table</p>${boardSVG(state.layout, AWAY)}`;
+    $("#board-a").innerHTML = `<p class="board-label">Board A · 2nd cut, template flipped to face you</p>${boardSVG(state.layout, TOWARD)}`;
   } else {
     $("#board-a").innerHTML = "";
     $("#board-b").innerHTML = "";
@@ -474,8 +475,8 @@ function renderPrint() {
     </section>
     <section>
       <h2>Boards (1:1, reference edge ▲ at the fence)</h2>
-      <div class="pboard"><p>Board A: cut with the template facing you</p>${boardSVG(l, TOWARD, { physical: true })}</div>
-      <div class="pboard"><p>Board B: cut with the template facing the table</p>${boardSVG(l, AWAY, { physical: true })}</div>
+      <div class="pboard"><p>Board B, 1st cut: template facing the table</p>${boardSVG(l, AWAY, { physical: true })}</div>
+      <div class="pboard"><p>Board A, 2nd cut: template flipped to face you</p>${boardSVG(l, TOWARD, { physical: true })}</div>
     </section>
     <div class="cols">
       <section>
