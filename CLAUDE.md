@@ -27,9 +27,10 @@ commit it**. Setting up the template is covered in its section 5 (p. 8–9).
   preview. Don't add a CDN dependency; the binary must work offline.
 - **Mobile-first**: design for a narrow touch screen first, with 44px minimum
   touch targets and no hover-only interactions.
-- **Units**: the UI defaults to **metric (mm)**. Keep every unit conversion in
-  one formatting function so an imperial toggle (fractions such as 1-3/8") can
-  be added later. Never hard-code "mm" in templates.
+- **Units**: the UI defaults to **metric (mm)**, with inches (fractions such as
+  1-3/8") under Options. Every length shown or typed goes through the `units`
+  object in `app.js`; never hard-code "mm" or `"` elsewhere. State, the API,
+  share links and saved layouts are always in mm.
 - **Print**: use `@media print` CSS. Anything drawn to scale uses physical units
   and has a scale-check ruler on the page.
 - Run `gofmt`, `go vet ./...` and `go test ./...` before committing.

@@ -6,10 +6,36 @@
 const $ = (sel) => document.querySelector(sel);
 
 // ---------- Units ----------
-// All length formatting goes through here so an imperial toggle can be added
-// later without touching the rest of the UI.
-const units = {
+// All length formatting and parsing goes through `units`, so the rest of the
+// UI never says "mm" or "inches". State, the API and share links are always
+// in millimetres; only what the user sees and types changes.
+const MM_PER_INCH = 25.4;
+const UNITS_KEY = "box-jointer:units";
+
+// mmParam is a length for the URL and storage: always mm.
+const mmParam = (mm) => trim((Math.round(mm * 10) / 10).toFixed(1));
+
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+
+// fraction formats inches as a mixed fraction rounded to 1/den: 5-7/8".
+function fraction(inches, den) {
+  const total = Math.round(Math.abs(inches) * den);
+  const whole = Math.floor(total / den);
+  let num = total % den;
+  let d = den;
+  if (num) {
+    const g = gcd(num, d);
+    num /= g;
+    d /= g;
+  }
+  const s = whole && num ? `${whole}-${num}/${d}` : whole ? `${whole}` : num ? `${num}/${d}` : "0";
+  return `${s}"`;
+}
+
+const metric = {
+  id: "mm",
   label: "mm",
+  inputMode: "decimal",
   // Approximate length: keys vary slightly, so round to 0.5 mm.
   len(mm) {
     const r = Math.round(mm * 2) / 2;
@@ -24,11 +50,66 @@ const units = {
   size(mm) {
     return `${trim((Math.round(mm * 10) / 10).toFixed(1))} mm`;
   },
-  // Value for the width input.
+  // The key pitch, which is small enough to need more digits.
+  pitch(mm) {
+    return `≈${mm.toFixed(2)} mm`;
+  },
+  // Value for a length input.
   input(mm) {
-    return trim((Math.round(mm * 10) / 10).toFixed(1));
+    return mmParam(mm);
+  },
+  // parse reads a typed length, returning mm or NaN.
+  parse(s) {
+    return parseFloat(String(s).replace(",", "."));
   },
 };
+
+const imperial = {
+  id: "in",
+  label: "in",
+  // Fractions need "/" and "-", which the decimal keypad lacks.
+  inputMode: "text",
+  // Lengths to the nearest 1/32": about 0.8 mm, close to the metric 0.5 mm.
+  len(mm) {
+    return `≈${fraction(mm / MM_PER_INCH, 32)}`;
+  },
+  delta(mm) {
+    const n = Math.round((mm / MM_PER_INCH) * 64);
+    if (n === 0) return '±0"';
+    return `${n > 0 ? "+" : "−"}${fraction(Math.abs(n) / 64, 64)}`;
+  },
+  size(mm) {
+    return fraction(mm / MM_PER_INCH, 64);
+  },
+  pitch(mm) {
+    return `≈${(mm / MM_PER_INCH).toFixed(4)}"`;
+  },
+  // A fraction if the length is a whole 1/32", otherwise decimal inches.
+  // Share links round to 0.1 mm (0.002"), so allow that much.
+  input(mm) {
+    const inches = mm / MM_PER_INCH;
+    const n = Math.round(inches * 32);
+    if (Math.abs(n / 32 - inches) < 0.002) return fraction(n / 32, 32).replace('"', "");
+    return String(parseFloat(inches.toFixed(3)));
+  },
+  // Accepts 5.875, 5 7/8, 5-7/8, 7/8, with or without " or in.
+  parse(s) {
+    const t = String(s).trim().replace(",", ".").replace(/\s*("|in|inch|inches)$/i, "");
+    let m = t.match(/^(\d+(?:\.\d+)?|\.\d+)$/);
+    if (m) return parseFloat(m[1]) * MM_PER_INCH;
+    m = t.match(/^(\d+)(?:\s+|\s*-\s*)(\d+)\/(\d+)$/);
+    if (m && +m[3]) return (+m[1] + m[2] / m[3]) * MM_PER_INCH;
+    m = t.match(/^(\d+)\/(\d+)$/);
+    if (m && +m[2]) return (m[1] / m[2]) * MM_PER_INCH;
+    return NaN;
+  },
+};
+
+let units = metric;
+try {
+  if (localStorage.getItem(UNITS_KEY) === imperial.id) units = imperial;
+} catch {}
+
 const trim = (s) => s.replace(/\.0$/, "");
 
 // ---------- State ----------
@@ -194,10 +275,10 @@ function rulerSVG(mm = 50) {
 // ---------- Rendering ----------
 function renderBlades() {
   $("#blades").innerHTML = cfg.blades
-    .map((b) => `<button type="button" role="radio" data-blade="${b.id}" aria-checked="${b.id === state.blade}">${b.name}<small>${units.size(b.thicknessMM)}</small></button>`)
+    .map((b) => `<button type="button" role="radio" data-blade="${b.id}" aria-checked="${b.id === state.blade}">${b.name}${units === metric ? `<small>${units.size(b.thicknessMM)}</small>` : ""}</button>`)
     .join("");
   const current = cfg.blades.find((b) => b.id === state.blade);
-  $("#blade-summary").textContent = `${current.name} blade (${units.size(current.thicknessMM)})`;
+  $("#blade-summary").textContent = units === metric ? `${current.name} blade (${units.size(current.thicknessMM)})` : `${current.name} blade`;
   $("#options").setAttribute("aria-label", `Options: ${current.name} blade`);
   $("#blade-hint").textContent =
     "Sets the narrowest finger and socket: " +
@@ -207,7 +288,7 @@ function renderBlades() {
 function widthChips(opts, label) {
   if (!opts.length) return "";
   const chips = opts
-    .map((o) => `<button type="button" class="chip" data-width="${units.input(o.widthMM)}">${units.len(o.widthMM)}<small>${o.keys} keys · ${units.delta(o.deltaMM)}</small></button>`)
+    .map((o) => `<button type="button" class="chip" data-width="${o.widthMM}">${units.len(o.widthMM)}<small>${o.keys} keys · ${units.delta(o.deltaMM)}</small></button>`)
     .join("");
   return `<p>${label}</p><div class="chips">${chips}</div>`;
 }
@@ -342,6 +423,9 @@ function keyStripHTML(layout, opts) {
 }
 
 function render() {
+  // The server renders the title in mm for link previews; the tab follows
+  // the chosen units.
+  if (state.layout.length) document.title = `Box joint layout for a ${units.len(keysToMM(sum(state.layout)))} board`;
   renderStatus();
   renderSuggestions();
   renderEditor();
@@ -377,7 +461,7 @@ function renderPrint() {
     <section>
       <h2>Template keys (1:1)</h2>
       <div class="strip">${keyStripSVG(l)}</div>
-      <p class="note">Seen from above, like on the jig: keys sticking up face the table (B), keys sticking down face you (A). Hatched is the fixed stop (key 0), not part of the layout. Key width ≈${cfg.keyPitchMM.toFixed(2)} mm; small differences add up across the template.</p>
+      <p class="note">Seen from above, like on the jig: keys sticking up face the table (B), keys sticking down face you (A). Hatched is the fixed stop (key 0), not part of the layout. Key width ${units.pitch(cfg.keyPitchMM)}; small differences add up across the template.</p>
     </section>
     <section>
       <h2>Boards (1:1, reference edge ▲ at the fence)</h2>
@@ -402,11 +486,11 @@ function renderPrint() {
 // shareParams is the current design as a query string: the share link's,
 // and what a saved layout stores.
 function shareParams() {
-  const q = new URLSearchParams({ w: units.input(state.width), b: state.blade });
+  const q = new URLSearchParams({ w: mmParam(state.width), b: state.blade });
   if (state.layout.length) q.set("l", state.layout.join("."));
-  q.set("bl", units.input(state.box.length));
-  q.set("bd", units.input(state.box.depth));
-  q.set("bt", units.input(state.box.thickness));
+  q.set("bl", mmParam(state.box.length));
+  q.set("bd", mmParam(state.box.depth));
+  q.set("bt", mmParam(state.box.thickness));
   return q.toString();
 }
 
@@ -472,7 +556,7 @@ function setWidth(mm, { immediate = false } = {}) {
 function bind() {
   const input = $("#width");
   input.addEventListener("input", () => {
-    const v = parseFloat(input.value.replace(",", "."));
+    const v = units.parse(input.value);
     if (v > 0) setWidth(v);
   });
 
@@ -480,13 +564,16 @@ function bind() {
     const t = e.target.closest("button");
     if (!t) return;
     if (handleDesignClick(t)) return;
-    if (t.dataset.blade) {
+    if (t.dataset.units) {
+      setUnits(t.dataset.units);
+    } else if (t.dataset.blade) {
       state.blade = t.dataset.blade;
       renderBlades();
       loadPlan();
     } else if (t.dataset.width) {
-      input.value = t.dataset.width;
-      setWidth(parseFloat(t.dataset.width), { immediate: true });
+      const mm = parseFloat(t.dataset.width);
+      input.value = units.input(mm);
+      setWidth(mm, { immediate: true });
     } else if (t.dataset.suggestion) {
       state.layout = [...state.plan.suggestions[+t.dataset.suggestion]];
       render();
@@ -534,7 +621,7 @@ function bind() {
   for (const [id, field] of [["#box-length", "length"], ["#box-depth", "depth"], ["#box-thickness", "thickness"]]) {
     const el = $(id);
     el.addEventListener("input", () => {
-      const v = parseFloat(el.value.replace(",", "."));
+      const v = units.parse(el.value);
       if (v > 0) {
         state.box[field] = v;
         renderBox();
@@ -666,7 +753,7 @@ let explodeTarget = 0;
 
 function boxIssue() {
   const { length, depth, thickness } = state.box;
-  if (thickness < 3 || thickness > 60) return "Board thickness should be between 3 and 60 mm.";
+  if (thickness < 3 || thickness > 60) return `Board thickness should be between ${units.len(3)} and ${units.len(60)}.`;
   if (Math.min(length, depth) <= 2 * thickness) return "Length and depth must be more than twice the board thickness.";
   return "";
 }
@@ -1129,6 +1216,23 @@ function bindDesigns() {
   renderDesignStatus();
 }
 
+// ---------- Units choice ----------
+function renderUnits() {
+  for (const b of document.querySelectorAll("[data-units]")) b.setAttribute("aria-checked", String(b.dataset.units === units.id));
+}
+
+function setUnits(id) {
+  units = id === imperial.id ? imperial : metric;
+  try {
+    localStorage.setItem(UNITS_KEY, units.id);
+  } catch {}
+  renderUnits();
+  syncInputs();
+  renderBlades();
+  render();
+  if ($("#saved-view").open) renderSaved();
+}
+
 // ---------- Theme ----------
 // The theme is "auto" (follow the system), "light" or "dark". index.html
 // applies the saved choice before the first paint; this keeps the switch in
@@ -1168,6 +1272,8 @@ function bindTheme() {
 }
 
 function syncInputs() {
+  for (const el of document.querySelectorAll("[data-unit-label]")) el.textContent = units.label;
+  for (const el of document.querySelectorAll("[data-length]")) el.inputMode = units.inputMode;
   $("#width").value = units.input(state.width);
   $("#box-length").value = units.input(state.box.length);
   $("#box-depth").value = units.input(state.box.depth);
@@ -1187,6 +1293,7 @@ async function init() {
   loadCurrentDesign();
   syncInputs();
   renderBlades();
+  renderUnits();
   bind();
   bindOptions();
   bindTransfer();

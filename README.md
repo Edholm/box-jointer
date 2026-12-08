@@ -14,7 +14,8 @@ key by key, then follow a checklist (or a printed template) that shows exactly
 which way to flip each of the jig's 62 adjustable keys.
 
 Measurements are shown in **millimetres by default**. The jig itself is
-imperial (1/8" keys), and an imperial toggle is planned.
+imperial (1/8" keys); switch to inches under Options, where widths are shown
+as fractions (5-7/8") and can be typed as fractions or decimals.
 
 ## How the Adjusta-Joint works
 
@@ -76,8 +77,6 @@ From the owner's manual (rev. 012226):
   boards (Open Graph tags, `/og.png`). Links point at
   https://boxjoints.edholm.dev; set `-base-url` / `BOX_JOINTER_BASE_URL` to
   host it elsewhere (empty uses the request's host).
-
-Planned: an imperial toggle (fractions such as 1-3/8").
 
 ## Running
 

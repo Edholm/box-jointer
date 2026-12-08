@@ -55,7 +55,7 @@
     </div>
     <label class="field">
       <span>Board width (<span data-unit-label>mm</span>)</span>
-      <input id="width" type="number" inputmode="decimal" min="1" step="0.5" autocomplete="off">
+      <input id="width" type="text" inputmode="decimal" autocomplete="off" data-length>
     </label>
     <div id="width-status" class="status" aria-live="polite"></div>
   </section>
@@ -98,11 +98,11 @@
     <p class="hint">The finished box: front and back are board A, the sides board B. Its height is the board width.</p>
     <div class="dims">
       <label class="field"><span>Length (<span data-unit-label>mm</span>)</span>
-        <input id="box-length" type="number" inputmode="decimal" min="1" step="1"></label>
+        <input id="box-length" type="text" inputmode="decimal" autocomplete="off" data-length></label>
       <label class="field"><span>Depth (<span data-unit-label>mm</span>)</span>
-        <input id="box-depth" type="number" inputmode="decimal" min="1" step="1"></label>
+        <input id="box-depth" type="text" inputmode="decimal" autocomplete="off" data-length></label>
       <label class="field"><span>Thickness (<span data-unit-label>mm</span>)</span>
-        <input id="box-thickness" type="number" inputmode="decimal" min="1" step="0.5"></label>
+        <input id="box-thickness" type="text" inputmode="decimal" autocomplete="off" data-length></label>
     </div>
     <div id="box-issue" class="issues" aria-live="polite"></div>
     <button id="show-3d" type="button">Show 3D preview</button>
@@ -142,6 +142,13 @@
     <div id="blades" class="segmented" role="radiogroup"></div>
   </fieldset>
   <p id="blade-hint" class="hint"></p>
+  <fieldset class="field">
+    <legend>Units</legend>
+    <div class="segmented" role="radiogroup" aria-label="Units">
+      <button type="button" role="radio" data-units="mm">Millimetres</button>
+      <button type="button" role="radio" data-units="in">Inches</button>
+    </div>
+  </fieldset>
   <button id="options-done" type="button" class="primary">Done</button>
 </dialog>
 
