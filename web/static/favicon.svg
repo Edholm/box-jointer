@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Box Jointer</title>
+  <!-- Two board ends with their fingers meshed, as in a box joint. -->
+  <rect width="64" height="64" rx="14" fill="#b5561c"/>
+  <g stroke="#3d2410" stroke-width="2.5" stroke-linejoin="round">
+    <!-- Board A: fingers on the first, third and fifth runs, pointing down. -->
+    <path fill="#f3d3a0" d="M10 10H54V39H45V25H36V39H28V25H19V39H10Z"/>
+    <!-- Board B: fingers on the second and fourth runs, pointing up. -->
+    <path fill="#c98a4b" d="M10 39H19V25H28V39H36V25H45V39H54V54H10Z"/>
+  </g>
+</svg>

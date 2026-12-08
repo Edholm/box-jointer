@@ -14,6 +14,7 @@ func newAssetServer() *srv {
 		"vendor/three/x.js":   {Data: []byte("three")},
 		"preview3d.js":        {Data: []byte("preview")},
 		"vendor/three/README": {Data: []byte("v")},
+		"favicon-32.png":      {Data: []byte("\x89PNG")},
 	}}
 }
 
@@ -65,5 +66,20 @@ func TestAssetHashChangesWithContent(t *testing.T) {
 	}
 	if got := assetHash(fstest.MapFS{}, "missing.css"); got != "" {
 		t.Errorf("hash of a missing file = %q, want empty", got)
+	}
+}
+
+func TestFaviconICO(t *testing.T) {
+	s := newAssetServer()
+	h := New(s.static, Options{})
+	rec := get(t, h, "/favicon.ico")
+	if rec.Code != 200 {
+		t.Fatalf("GET /favicon.ico = %d, want 200", rec.Code)
+	}
+	if got := rec.Header().Get("Content-Type"); got != "image/png" {
+		t.Errorf("Content-Type = %q, want image/png", got)
+	}
+	if got := rec.Body.String(); got != "\x89PNG" {
+		t.Errorf("body = %q, want the PNG icon", got)
 	}
 }

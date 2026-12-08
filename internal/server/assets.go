@@ -64,3 +64,16 @@ func (s *srv) staticHandler() http.Handler {
 		files.ServeHTTP(w, r)
 	})
 }
+
+// handleFaviconICO serves the PNG icon at /favicon.ico, for browsers and
+// crawlers that ask for it instead of reading the page's icon links.
+func (s *srv) handleFaviconICO(w http.ResponseWriter, r *http.Request) {
+	b, err := fs.ReadFile(s.static, "favicon-32.png")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", cacheVendor)
+	w.Write(b)
+}
