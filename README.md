@@ -79,10 +79,13 @@ From the owner's manual (rev. 012226):
     finger of the short sides that leaves 5 mm of wood under it, hidden inside
     the joint. The app says where to cut it, how big to make the panel and
     when it needs a rabbet.
-  - A cut list drawn to scale: each part with its joint and groove, the
-    bottom, and how the parts lay out along one board per box (front, side,
-    back, side, so the grain wraps around), with the kerf after each part and
-    the total length of board.
+  - A cut list drawn to scale: each part with its joint and groove, and the
+    bottom.
+  - The length to rough-cut for each box (all four sides plus kerfs, front,
+    side, back, side so the grain wraps around), and how the boxes pack onto
+    the boards you have (2400 mm by default): boxes stay together on a board
+    where they fit, a last box can go into the offcuts if that saves a board,
+    and each board is drawn with its offcut.
 - **Jig**: the template keys, Transfer to jig, the cut order (board B, flip,
   board A, grooves, bottoms) and printing.
 - A printable template: the keys at 1:1 seen from above, numbered 1–62 from the

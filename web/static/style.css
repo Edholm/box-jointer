@@ -366,3 +366,12 @@ dialog.transfer::backdrop { background: rgba(0, 0, 0, .6); }
 .totals div { background: var(--bg); border-radius: 10px; padding: 8px 10px; display: grid; }
 .totals small { color: var(--muted); font-size: .8rem; }
 .totals b { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.per-box { display: grid; gap: 2px; border: 2px solid var(--accent); border-radius: 10px; padding: 10px 12px; margin: 4px 0 10px; }
+.per-box small { color: var(--muted); font-size: .85rem; }
+.per-box b { font-size: 1.8rem; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--accent); }
+.stock-field { margin-top: 14px; }
+.boards-plan { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 10px; }
+.boards-plan .part-head small { color: var(--muted); }
+.stock-edge { fill: none; stroke: var(--wood-edge); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.offcut { fill: var(--line); opacity: .6; }
+.stock .box-label { font-weight: 700; paint-order: stroke; stroke: var(--wood); stroke-width: 6px; stroke-linejoin: round; }

@@ -128,7 +128,8 @@ const state = {
   plan: null,
   // The box maker: outside length and depth, board thickness, how many boxes
   // and the saw kerf for the cut list. The box's height is the board width.
-  box: { length: 300, depth: 200, thickness: 15, count: 1, kerf: 3 },
+  // stock is the longest board you have, which the cut list packs boxes onto.
+  box: { length: 300, depth: 200, thickness: 15, count: 1, kerf: 3, stock: 2400 },
   // Bottom panel set in a groove: shown in the 3D preview with its thickness.
   bottom: { on: true, thickness: 6 },
 };
@@ -510,12 +511,14 @@ function shareParams() {
   q.set("bb", state.bottom.on ? mmParam(state.bottom.thickness) : "0");
   q.set("bn", String(state.box.count));
   q.set("bk", mmParam(state.box.kerf));
+  q.set("bs", mmParam(state.box.stock));
   return q.toString();
 }
 
 const DEFAULT_BOTTOM_MM = 6;
 const DEFAULT_COUNT = 1;
 const DEFAULT_KERF_MM = 3;
+const DEFAULT_STOCK_MM = 2400;
 
 // normalizeParams fills in parameters added after a link or saved layout was
 // made, so comparing it with shareParams() only finds real edits.
@@ -524,6 +527,7 @@ function normalizeParams(params) {
   if (!q.has("bb")) q.set("bb", mmParam(DEFAULT_BOTTOM_MM));
   if (!q.has("bn")) q.set("bn", String(DEFAULT_COUNT));
   if (!q.has("bk")) q.set("bk", mmParam(DEFAULT_KERF_MM));
+  if (!q.has("bs")) q.set("bs", mmParam(DEFAULT_STOCK_MM));
   return q.toString();
 }
 
@@ -562,6 +566,9 @@ function applyParams(q) {
   state.box.count = bn >= 1 ? bn : DEFAULT_COUNT;
   const bk = q.has("bk") ? parseFloat(q.get("bk")) : DEFAULT_KERF_MM;
   state.box.kerf = bk >= 0 ? bk : DEFAULT_KERF_MM;
+  // bs is the longest board available.
+  const bs = parseFloat(q.get("bs"));
+  state.box.stock = bs > 0 ? bs : DEFAULT_STOCK_MM;
 }
 
 // ---------- API ----------
@@ -693,6 +700,14 @@ function bind() {
     const v = units.parse(e.target.value);
     if (v >= 0 && v <= MAX_KERF_MM) {
       state.box.kerf = v;
+      renderBox();
+      syncURL();
+    }
+  });
+  $("#stock-length").addEventListener("input", (e) => {
+    const v = units.parse(e.target.value);
+    if (v >= MIN_STOCK_MM && v <= MAX_STOCK_MM) {
+      state.box.stock = v;
       renderBox();
       syncURL();
     }
@@ -1149,6 +1164,8 @@ function partSVG(part, plan) {
     runs.push({ y, h, finger: (runOrientation(i) === TOWARD ? "a" : "b") === part.id });
     y += h;
   });
+  // Before a layout loads, draw the plain board.
+  if (!runs.length) runs.push({ y: 0, h: H, finger: true });
   // y counts up from the bottom (reference) edge; SVG y counts down.
   const Y = (v) => H - v;
   let d = "";
@@ -1185,38 +1202,242 @@ function panelSVG(part, plan) {
     <rect class="panel-outline" x="0" y="0" width="${len}" height="${wid}"/>${rabbet}</svg>`;
 }
 
-// stockSVG lays one box's parts along a board: front, side, back, side, each
-// followed by a saw kerf.
-function stockSVG(parts, kerf) {
-  const [a, b] = parts;
-  const order = [
-    [a, "Front"],
-    [b, "Side"],
-    [a, "Back"],
-    [b, "Side"],
+// The four sides of one box in the order they come off the board: front,
+// side, back, side, so the grain wraps around the corners.
+function boxSides() {
+  const { length, depth } = state.box;
+  return [
+    { id: "a", name: "Front", len: length },
+    { id: "b", name: "Side", len: depth },
+    { id: "a", name: "Back", len: length },
+    { id: "b", name: "Side", len: depth },
   ];
-  const H = a.wid;
+}
+
+// perBoxSVG lays one box's sides along a board, each followed by a kerf.
+function perBoxSVG(kerf) {
+  const H = state.width;
   let x = 0;
   let body = "";
-  for (const [p, label] of order) {
+  for (const p of boxSides()) {
     body += `<rect class="board-outline stock-${p.id}" x="${x}" y="0" width="${p.len}" height="${H}"/>`;
-    body += `<text x="${x + p.len / 2}" y="${H / 2}" font-size="${Math.min(H * 0.4, p.len / 5)}" text-anchor="middle" dominant-baseline="central">${label}</text>`;
+    body += `<text x="${x + p.len / 2}" y="${H / 2}" font-size="${Math.min(H * 0.4, p.len / 5)}" text-anchor="middle" dominant-baseline="central">${p.name}</text>`;
     x += p.len;
     if (kerf > 0) body += `<rect class="kerf" x="${x}" y="${-H * 0.08}" width="${kerf}" height="${H * 1.16}"/>`;
     x += kerf;
   }
-  return `<svg viewBox="-1 ${-H * 0.1} ${x + 2} ${H * 1.2}" role="img" aria-label="Parts for one box along one board">${body}</svg>`;
+  return `<svg viewBox="-1 ${-H * 0.1} ${x + 2} ${H * 1.2}" role="img" aria-label="The sides of one box along one board">${body}</svg>`;
 }
 
-function stockLength() {
-  const { length, depth, count, kerf } = state.box;
-  const perBox = 2 * length + 2 * depth + 4 * kerf;
-  return { perBox, total: perBox * count, kerfs: 4 * count };
+const MIN_STOCK_MM = 100;
+const MAX_STOCK_MM = 10000;
+
+// packLengths puts nL fronts and backs and nD sides on as few boards as
+// possible. With only two part lengths this is exact: try every mix of the
+// two that fits on a board, and find the fewest boards by dynamic programming
+// over how many of each are left.
+function packLengths(nL, nD) {
+  const { length: L, depth: D, kerf, stock: S } = state.box;
+  const fits = (a, b) => a * (L + kerf) + b * (D + kerf) - kerf <= S;
+  const patterns = [];
+  for (let a = 0; fits(a, 0); a++) {
+    for (let b = 0; fits(a, b); b++) if (a + b) patterns.push([a, b]);
+  }
+  const W = nD + 1;
+  const best = new Int32Array((nL + 1) * W).fill(-1);
+  const pick = new Int32Array((nL + 1) * W);
+  best[0] = 0;
+  const solve = (a, b) => {
+    const i = a * W + b;
+    if (best[i] >= 0) return best[i];
+    let min = Infinity;
+    patterns.forEach(([pa, pb], j) => {
+      if ((pa && a) || (pb && b)) {
+        const v = 1 + solve(Math.max(0, a - pa), Math.max(0, b - pb));
+        if (v < min) {
+          min = v;
+          pick[i] = j;
+        }
+      }
+    });
+    best[i] = min;
+    return min;
+  };
+  // Fill the table bottom-up, so deep recursion can't overflow the stack.
+  for (let a = 0; a <= nL; a++) for (let b = 0; b <= nD; b++) solve(a, b);
+  const boards = [];
+  let a = nL;
+  let b = nD;
+  let fronts = 0;
+  while (a || b) {
+    const [pa, pb] = patterns[pick[a * W + b]];
+    const segs = [];
+    for (let k = 0; k < Math.min(pa, a); k++) segs.push({ id: "a", name: fronts++ % 2 ? "Back" : "Front", len: L, split: true });
+    for (let k = 0; k < Math.min(pb, b); k++) segs.push({ id: "b", name: "Side", len: D, split: true });
+    boards.push({ segs, used: segs.reduce((u, p) => u + p.len + kerf, 0) });
+    a = Math.max(0, a - pa);
+    b = Math.max(0, b - pb);
+  }
+  return boards;
+}
+
+// stockPlan packs the boxes onto boards of the stock length. Each part is
+// followed by a kerf; the last kerf on a board can run off its end. A box's
+// four sides stay together on one board where they fit, so the grain wraps
+// around it. Boxes that would need a board of their own go into the other
+// boards' offcuts instead, one part at a time, if that saves a board. If a
+// box doesn't fit on one board at all, the parts are packed on as few boards
+// as possible (see packLengths). Identical boards are grouped.
+function stockPlan() {
+  const { count: n, kerf, stock: S } = state.box;
+  const sides = boxSides();
+  const perBox = sides.reduce((a, p) => a + p.len + kerf, 0);
+  const longest = Math.max(...sides.map((p) => p.len));
+  if (longest > S) return { error: `A ${longest === state.box.length ? "front" : "side"} is ${units.len(longest)} long, more than your ${units.len(S)} boards.`, perBox };
+  const fit = Math.floor((S + kerf) / perBox);
+  const boards = []; // { segs, used }
+  const parts = (box) => sides.map((p) => ({ ...p, box }));
+  // packParts puts parts on the boards first-fit, longest first. With
+  // grow=false it fails instead of starting a board, leaving boards as they
+  // were.
+  const packParts = (items, grow) => {
+    const trial = boards.map((b) => ({ segs: [...b.segs], used: b.used }));
+    for (const it of [...items].sort((a, b) => b.len - a.len)) {
+      let b = trial.find((t) => t.used + it.len <= S);
+      if (!b) {
+        if (!grow) return false;
+        b = { segs: [], used: 0 };
+        trial.push(b);
+      }
+      b.segs.push({ ...it, split: true });
+      b.used += it.len + kerf;
+    }
+    boards.splice(0, boards.length, ...trial);
+    return true;
+  };
+  let split = 0;
+  if (fit >= 1) {
+    const full = Math.floor(n / fit);
+    for (let b = 0; b < full; b++) {
+      const segs = [];
+      for (let i = b * fit; i < (b + 1) * fit; i++) segs.push(...parts(i + 1));
+      boards.push({ segs, used: fit * perBox });
+    }
+    const rest = [];
+    for (let i = full * fit; i < n; i++) rest.push(i + 1);
+    if (rest.length) {
+      if (full && packParts(rest.flatMap(parts), false)) {
+        split = rest.length;
+      } else {
+        boards.push({ segs: rest.flatMap(parts), used: rest.length * perBox });
+      }
+    }
+  } else {
+    boards.push(...packLengths(2 * n, 2 * n));
+    split = n;
+  }
+  const groups = [];
+  for (const b of boards) {
+    const key = b.segs.map((p) => `${p.name}:${p.len}:${p.split ? 1 : 0}`).join("|");
+    const boxes = b.segs.filter((p) => !p.split).map((p) => p.box);
+    const last = groups.at(-1);
+    if (last && last.key === key) {
+      last.count++;
+      last.boxes.push(...boxes);
+    } else {
+      groups.push({ key, count: 1, segs: b.segs, boxes, offcut: Math.max(0, S - b.used + kerf) });
+    }
+  }
+  return { fit, perBox, boards: boards.length, groups, split };
+}
+
+// stockBoardSVG draws one board of the stock length with its parts, kerfs
+// and the offcut. It's drawn taller than to scale so it can be read. Boxes
+// kept together get one label; other parts are labelled F, S or B.
+function stockBoardSVG(g) {
+  const S = state.box.stock;
+  const kerf = state.box.kerf;
+  const V = S / 9;
+  let x = 0;
+  let body = "";
+  let boxStart = 0;
+  g.segs.forEach((p, i) => {
+    body += `<rect class="board-outline stock-${p.id}" x="${x}" y="0" width="${p.len}" height="${V}"/>`;
+    if (p.split) {
+      body += `<text x="${x + p.len / 2}" y="${V / 2}" font-size="${Math.min(V * 0.4, p.len / 2.5)}" text-anchor="middle" dominant-baseline="central">${p.name[0]}</text>`;
+    }
+    x += p.len;
+    const next = g.segs[i + 1];
+    const endOfBox = !p.split && (!next || next.box !== p.box || next.split);
+    if (endOfBox) {
+      body += `<text class="box-label" x="${(boxStart + x) / 2}" y="${V / 2}" font-size="${V * 0.4}" text-anchor="middle" dominant-baseline="central">${g.count === 1 ? `Box ${p.box}` : "Box"}</text>`;
+    }
+    if (kerf > 0 && x < S) body += `<rect class="kerf" x="${x}" y="${-V * 0.08}" width="${Math.min(kerf, S - x)}" height="${V * 1.16}"/>`;
+    x += kerf;
+    if (endOfBox || p.split) boxStart = x;
+  });
+  if (x < S) body += `<rect class="offcut" x="${x}" y="0" width="${S - x}" height="${V}"/>`;
+  return `<svg viewBox="-1 ${-V * 0.1} ${S + 2} ${V * 1.2}" role="img" aria-label="A board of ${units.len(S)} with its parts">
+    <rect class="stock-edge" x="0" y="0" width="${S}" height="${V}"/>${body}</svg>`;
+}
+
+// boxRange names the boxes kept together on a group of boards: " · boxes 1–4".
+function boxRange(boxes) {
+  const u = [...new Set(boxes)];
+  if (u.length < 2) return "";
+  return ` <small>· boxes ${Math.min(...u)}–${Math.max(...u)}</small>`;
+}
+
+function renderStock(plan) {
+  const { count: n, kerf, stock: S } = state.box;
+  const sp = stockPlan();
+  $("#per-box").innerHTML = `
+    <div class="per-box">
+      <small>Rough-cut for each box</small>
+      <b>${units.len(sp.perBox)}</b>
+      <small>all 4 sides + ${kerf > 0 ? `4 kerfs of ${units.size(kerf)}` : "no kerf"}, ${units.len(state.width)} wide plus what you rip off</small>
+    </div>
+    <div class="stock">${perBoxSVG(kerf)}</div>
+    <p class="hint">Front, side, back, side from one piece, kept together so the grain wraps around the corners.</p>`;
+  if (sp.error) {
+    $("#stock-plan").innerHTML = `<p class="empty">${sp.error}</p>`;
+    return;
+  }
+  const takes = `${n === 1 ? "The box takes" : `${n} boxes take`} ${sp.boards === 1 ? "one board" : `${sp.boards} boards`}`;
+  let summary;
+  if (sp.fit < 1) {
+    summary = `A box's sides don't fit on one ${units.len(S)} board, so the parts are spread over the boards as F, S and B (front, side, back). ${takes}, and the grain won't wrap all the way around.`;
+  } else {
+    summary = `${sp.fit === 1 ? "One box" : `${sp.fit} boxes`} per board. ${takes}.`;
+    if (sp.split) {
+      summary += ` To save a board, the sides of ${sp.split === 1 ? "the last box go" : `the last ${sp.split} boxes go`} into the offcuts as F, S and B (front, side, back), so ${sp.split === 1 ? "its" : "their"} grain won't wrap around.`;
+    }
+  }
+  const groups = sp.groups
+    .map(
+      (g) => `<li>
+        <div class="part-head"><span>${g.count === 1 ? "1 board" : `${g.count} boards`}${boxRange(g.boxes)}</span><small>${units.len(g.offcut)} left over${g.count > 1 ? " on each" : ""}</small></div>
+        <div class="stock">${stockBoardSVG(g)}</div>
+      </li>`,
+    )
+    .join("");
+  const totalOffcut = sp.groups.reduce((a, g) => a + g.count * g.offcut, 0);
+  $("#stock-plan").innerHTML = `
+    <p class="hint">${summary}</p>
+    <ul class="boards-plan">${groups}</ul>
+    <div class="totals">
+      <div><small>Boards of ${units.len(S)}</small><b>${sp.boards}</b></div>
+      <div><small>Crosscuts</small><b>${4 * n}</b></div>
+      <div><small>Left over</small><b>${units.len(totalOffcut)}</b></div>
+      ${plan?.fits ? `<div><small>Bottom stock, ${units.size(plan.thickness)}</small><b>${n} × ${units.dims(plan.panelLength, plan.panelDepth)}</b></div>` : ""}
+    </div>
+    <p class="hint">Leave a little for squaring the first end and for a test piece.</p>`;
 }
 
 function renderCutList(issue, plan) {
   const el = $("#cutlist");
   issue = issue || cutIssue();
+  $("#from-board").hidden = !!issue;
   if (issue) {
     el.innerHTML = `<p class="empty">${issue}</p>`;
     return;
@@ -1234,20 +1455,10 @@ function renderCutList(issue, plan) {
       </li>`;
     })
     .join("");
-  const { perBox, total, kerfs } = stockLength();
-  const kerf = state.box.kerf;
   el.innerHTML = `
     <p class="hint">For ${n === 1 ? "one box" : `${n} boxes`}, drawn to scale from the outside. Dashed: the groove on the inside${plan?.fits && plan.groove < plan.thickness ? " and the rabbet on the bottom" : ""}.</p>
-    <ul class="parts">${rows}</ul>
-    <h3>From the board</h3>
-    <div class="stock">${stockSVG(parts, kerf)}</div>
-    <p class="hint">Each box takes ${units.len(perBox)} of ${units.len(state.width)} wide board${kerf > 0 ? `, with a ${units.size(kerf)} kerf after each part` : ""}. Cut the parts in this order and keep them together, so the grain wraps around the corners.</p>
-    <div class="totals">
-      <div><small>Board, ${units.len(state.width)} wide</small><b>${units.len(total)}</b></div>
-      <div><small>Crosscuts</small><b>${kerfs}</b></div>
-      ${plan?.fits ? `<div><small>Bottom stock, ${units.size(plan.thickness)}</small><b>${n} × ${units.dims(plan.panelLength, plan.panelDepth)}</b></div>` : ""}
-    </div>
-    <p class="hint">Add a little for squaring the first end and for a test piece.</p>`;
+    <ul class="parts">${rows}</ul>`;
+  renderStock(plan);
 }
 
 function cutListPrintHTML() {
@@ -1255,7 +1466,7 @@ function cutListPrintHTML() {
   if (issue) return "";
   const plan = bottomPlan();
   const parts = cutParts(plan);
-  const { perBox, total, kerfs } = stockLength();
+  const sp = stockPlan();
   const n = state.box.count;
   const rows = parts
     .map((p) => `<tr><td>${p.name} (${p.note})</td><td>${p.qty}</td><td>${units.dims(p.len, p.wid, p.thk)}</td></tr>`)
@@ -1263,10 +1474,13 @@ function cutListPrintHTML() {
   const groove = plan?.fits
     ? `<p class="note">Groove: ${units.len(plan.groove)} wide, ${units.len(plan.depth)} deep, ${units.len(plan.y0)} up from the bottom edge, inside ${plan.keys}. Through on board ${plan.stoppedOn === "a" ? "B" : "A"}; stopped ${units.len(plan.stopFromEnd)} from each end on board ${plan.stoppedOn.toUpperCase()}.</p>`
     : "";
+  const boards = sp.error
+    ? sp.error
+    : `${sp.boards} ${sp.boards === 1 ? "board" : "boards"} of ${units.len(state.box.stock)}${sp.fit >= 1 ? `, ${sp.fit} ${sp.fit === 1 ? "box" : "boxes"} per board` : ""}${sp.split ? `; the sides of ${sp.split} ${sp.split === 1 ? "box go" : "boxes go"} in the offcuts` : ""}.`;
   return `<section>
       <h2>Cut list: ${n === 1 ? "1 box" : `${n} boxes`}, ${units.dims(state.box.length, state.box.depth, state.width)} outside</h2>
       <table><thead><tr><th>Part</th><th>Qty</th><th>Size (L × W × T)</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="note">Board ${units.len(state.width)} wide: ${units.len(perBox)} per box, ${units.len(total)} in all with ${kerfs} cuts at ${units.size(state.box.kerf)} kerf. Cut front, side, back, side from one length so the grain wraps around.</p>
+      <p class="note">Rough-cut ${units.len(sp.perBox)} per box (front, side, back, side and ${units.size(state.box.kerf)} kerfs), ${units.len(state.width)} wide. ${boards}</p>
       ${groove}
     </section>`;
 }
@@ -1708,6 +1922,7 @@ function syncInputs() {
   $("#box-height").value = units.input(state.width);
   $("#box-count").value = String(state.box.count);
   $("#box-kerf").value = units.input(state.box.kerf);
+  $("#stock-length").value = units.input(state.box.stock);
   $("#box-length").value = units.input(state.box.length);
   $("#box-depth").value = units.input(state.box.depth);
   $("#box-thickness").value = units.input(state.box.thickness);
