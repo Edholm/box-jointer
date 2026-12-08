@@ -842,6 +842,8 @@ function bottomPlan() {
     shortBoard,
     onShort: fingerOf(run) === shortBoard,
     keys: runKeys === 1 ? `key ${firstKey + 1}` : `keys ${firstKey + 1}–${firstKey + runKeys}`,
+    runStart: keysToMM(firstKey),
+    runEnd: keysToMM(firstKey + runKeys),
     stoppedOn: fingerOf(run),
     stopFromEnd: t - depth,
     panelLength: state.box.length - 2 * reach,
@@ -874,7 +876,13 @@ function renderBottomInfo(plan) {
     html += `<p class="warn">No finger on ${names[plan.shortBoard]} has room for the groove, so it goes in the lowest run that does.</p>`;
   }
   if (plan.groove < plan.thickness) {
-    html += `<p class="warn">The ${units.len(plan.thickness)} bottom is thicker than the groove can be in ${plan.keys} (${units.len(plan.groove)}). Rabbet the panel's edges on the top face to leave a ${units.len(plan.groove)} tongue, or use a thinner bottom.</p>`;
+    // Say what limits the groove: the run's width, or the wood kept under it.
+    const keys = `${plan.keys[0].toUpperCase()}${plan.keys.slice(1)}`;
+    const limit =
+      BOTTOM_REST_MM > plan.runStart + BOTTOM_WALL_MM
+        ? `${keys} end ${units.len(plan.runEnd)} from the bottom edge. Keeping ${units.len(BOTTOM_REST_MM)} of wood under the groove and ${units.len(BOTTOM_WALL_MM)} above it`
+        : `${keys} are ${units.len(plan.runEnd - plan.runStart)} wide. Keeping ${units.len(BOTTOM_WALL_MM)} of wood on each side of the groove, so it can't break into the next finger,`;
+    html += `<p class="warn">${limit} leaves room for a ${units.len(plan.groove)} groove, less than the ${units.len(plan.thickness)} bottom. Rabbet the panel's edges on the top face to leave a ${units.len(plan.groove)} tongue, or use a thinner bottom.</p>`;
   }
   html +=
     `<p>Cut the groove ${units.len(plan.groove)} wide and ${units.len(plan.depth)} deep, ${units.len(plan.y0)} up from the bottom edge, inside ${plan.keys}.</p>` +
