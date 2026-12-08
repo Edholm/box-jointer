@@ -85,7 +85,8 @@ From the owner's manual (rev. 012226):
     side, back, side so the grain wraps around), and how the boxes pack onto
     the boards you have (2400 mm by default): boxes stay together on a board
     where they fit, a last box can go into the offcuts if that saves a board,
-    and each board is drawn with its offcut.
+    and each board is drawn with its offcut. Turn off grain matching to pack
+    the parts on the fewest boards instead, with the offcut on the last one.
 - **Jig**: the template keys, Transfer to jig, the cut order (board B, flip,
   board A, grooves, bottoms) and printing.
 - A printable template: the keys at 1:1 seen from above, numbered 1–62 from the

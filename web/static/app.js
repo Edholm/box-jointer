@@ -129,7 +129,8 @@ const state = {
   // The box maker: outside length and depth, board thickness, how many boxes
   // and the saw kerf for the cut list. The box's height is the board width.
   // stock is the longest board you have, which the cut list packs boxes onto.
-  box: { length: 300, depth: 200, thickness: 15, count: 1, kerf: 3, stock: 2400 },
+  // grain keeps each box's four sides together on a board, in order.
+  box: { length: 300, depth: 200, thickness: 15, count: 1, kerf: 3, stock: 2400, grain: true },
   // Bottom panel set in a groove: shown in the 3D preview with its thickness.
   bottom: { on: true, thickness: 6 },
 };
@@ -512,6 +513,7 @@ function shareParams() {
   q.set("bn", String(state.box.count));
   q.set("bk", mmParam(state.box.kerf));
   q.set("bs", mmParam(state.box.stock));
+  q.set("bg", state.box.grain ? "1" : "0");
   return q.toString();
 }
 
@@ -528,6 +530,7 @@ function normalizeParams(params) {
   if (!q.has("bn")) q.set("bn", String(DEFAULT_COUNT));
   if (!q.has("bk")) q.set("bk", mmParam(DEFAULT_KERF_MM));
   if (!q.has("bs")) q.set("bs", mmParam(DEFAULT_STOCK_MM));
+  if (!q.has("bg")) q.set("bg", "1");
   return q.toString();
 }
 
@@ -569,6 +572,8 @@ function applyParams(q) {
   // bs is the longest board available.
   const bs = parseFloat(q.get("bs"));
   state.box.stock = bs > 0 ? bs : DEFAULT_STOCK_MM;
+  // bg=0 packs the parts for the fewest boards instead of matching the grain.
+  state.box.grain = q.get("bg") !== "0";
 }
 
 // ---------- API ----------
@@ -711,6 +716,11 @@ function bind() {
       renderBox();
       syncURL();
     }
+  });
+  $("#grain-match").addEventListener("change", (e) => {
+    state.box.grain = e.target.checked;
+    renderBox();
+    syncURL();
   });
   $("#bottom-on").addEventListener("change", (e) => {
     state.bottom.on = e.target.checked;
@@ -1235,7 +1245,7 @@ const MAX_STOCK_MM = 10000;
 // packLengths puts nL fronts and backs and nD sides on as few boards as
 // possible. With only two part lengths this is exact: try every mix of the
 // two that fits on a board, and find the fewest boards by dynamic programming
-// over how many of each are left.
+// over how many of each are left. Ties go to filling the earlier boards.
 function packLengths(nL, nD) {
   const { length: L, depth: D, kerf, stock: S } = state.box;
   const fits = (a, b) => a * (L + kerf) + b * (D + kerf) - kerf <= S;
@@ -1251,11 +1261,16 @@ function packLengths(nL, nD) {
     const i = a * W + b;
     if (best[i] >= 0) return best[i];
     let min = Infinity;
+    let fill = -1;
     patterns.forEach(([pa, pb], j) => {
       if ((pa && a) || (pb && b)) {
         const v = 1 + solve(Math.max(0, a - pa), Math.max(0, b - pb));
-        if (v < min) {
+        // Among equally few boards, fill this one fullest, so what's left
+        // over ends up together on the last board.
+        const f = Math.min(pa, a) * L + Math.min(pb, b) * D;
+        if (v < min || (v === min && f > fill)) {
           min = v;
+          fill = f;
           pick[i] = j;
         }
       }
@@ -1316,7 +1331,7 @@ function stockPlan() {
     return true;
   };
   let split = 0;
-  if (fit >= 1) {
+  if (state.box.grain && fit >= 1) {
     const full = Math.floor(n / fit);
     for (let b = 0; b < full; b++) {
       const segs = [];
@@ -1398,15 +1413,17 @@ function renderStock(plan) {
       <small>all 4 sides + ${kerf > 0 ? `4 kerfs of ${units.size(kerf)}` : "no kerf"}, ${units.len(state.width)} wide plus what you rip off</small>
     </div>
     <div class="stock">${perBoxSVG(kerf)}</div>
-    <p class="hint">Front, side, back, side from one piece, kept together so the grain wraps around the corners.</p>`;
+    <p class="hint">${state.box.grain ? "Front, side, back, side from one piece, kept together so the grain wraps around the corners." : "The length of one box's sides, if you'd rather rough-cut a piece per box."}</p>`;
   if (sp.error) {
     $("#stock-plan").innerHTML = `<p class="empty">${sp.error}</p>`;
     return;
   }
   const takes = `${n === 1 ? "The box takes" : `${n} boxes take`} ${sp.boards === 1 ? "one board" : `${sp.boards} boards`}`;
   let summary;
-  if (sp.fit < 1) {
+  if (state.box.grain && sp.fit < 1) {
     summary = `A box's sides don't fit on one ${units.len(S)} board, so the parts are spread over the boards as F, S and B (front, side, back). ${takes}, and the grain won't wrap all the way around.`;
+  } else if (!state.box.grain) {
+    summary = `Parts packed on as few boards as possible, as F, S and B (front, side, back), with the offcut on the last board. ${takes}.`;
   } else {
     summary = `${sp.fit === 1 ? "One box" : `${sp.fit} boxes`} per board. ${takes}.`;
     if (sp.split) {
@@ -1476,7 +1493,11 @@ function cutListPrintHTML() {
     : "";
   const boards = sp.error
     ? sp.error
-    : `${sp.boards} ${sp.boards === 1 ? "board" : "boards"} of ${units.len(state.box.stock)}${sp.fit >= 1 ? `, ${sp.fit} ${sp.fit === 1 ? "box" : "boxes"} per board` : ""}${sp.split ? `; the sides of ${sp.split} ${sp.split === 1 ? "box go" : "boxes go"} in the offcuts` : ""}.`;
+    : `${sp.boards} ${sp.boards === 1 ? "board" : "boards"} of ${units.len(state.box.stock)}${
+        !state.box.grain || sp.fit < 1
+          ? ", parts packed for the fewest boards"
+          : `, ${sp.fit} ${sp.fit === 1 ? "box" : "boxes"} per board${sp.split ? `; the sides of ${sp.split} ${sp.split === 1 ? "box go" : "boxes go"} in the offcuts` : ""}`
+      }.`;
   return `<section>
       <h2>Cut list: ${n === 1 ? "1 box" : `${n} boxes`}, ${units.dims(state.box.length, state.box.depth, state.width)} outside</h2>
       <table><thead><tr><th>Part</th><th>Qty</th><th>Size (L × W × T)</th></tr></thead><tbody>${rows}</tbody></table>
@@ -1923,6 +1944,7 @@ function syncInputs() {
   $("#box-count").value = String(state.box.count);
   $("#box-kerf").value = units.input(state.box.kerf);
   $("#stock-length").value = units.input(state.box.stock);
+  $("#grain-match").checked = state.box.grain;
   $("#box-length").value = units.input(state.box.length);
   $("#box-depth").value = units.input(state.box.depth);
   $("#box-thickness").value = units.input(state.box.thickness);
