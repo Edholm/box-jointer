@@ -8,7 +8,7 @@ import (
 
 func newAssetServer() *srv {
 	return &srv{static: fstest.MapFS{
-		"index.html":          {Data: []byte(`<link href="{{asset "style.css"}}"><script src="{{asset "app.js"}}"></script>`)},
+		"index.html":          {Data: []byte(`<link href="{{asset "style.css"}}"><script src="{{asset "app.js"}}"></script>{"./preview3d.js": "{{asset "preview3d.js"}}"}`)},
 		"style.css":           {Data: []byte("body{}")},
 		"app.js":              {Data: []byte("init()")},
 		"vendor/three/x.js":   {Data: []byte("three")},
@@ -22,7 +22,7 @@ func TestIndexLinksHashedAssets(t *testing.T) {
 	h := New(s.static, Options{})
 	rec := get(t, h, "/")
 	body := rec.Body.String()
-	for _, name := range []string{"style.css", "app.js"} {
+	for _, name := range []string{"style.css", "app.js", "preview3d.js"} {
 		want := name + "?v=" + assetHash(s.static, name)
 		if !strings.Contains(body, want) {
 			t.Errorf("index.html = %q, want a link to %q", body, want)

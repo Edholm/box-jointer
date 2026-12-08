@@ -16,7 +16,9 @@ import (
 //     whose hash matches the file may be cached for a year.
 //   - The vendored three.js files only change with a dependency update, so a
 //     day is fine.
-//   - Everything else must be revalidated (no-cache).
+//   - Everything else must be revalidated (no-cache). Cloudflare still hands
+//     browsers max-age=14400 for .js and .css files, so every script the page
+//     loads goes through assetURL, preview3d.js via the import map.
 const (
 	cacheImmutable  = "public, max-age=31536000, immutable"
 	cacheVendor     = "public, max-age=86400"
