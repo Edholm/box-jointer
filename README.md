@@ -11,7 +11,9 @@ https://boxjoints.edholm.dev.
 
 Enter your board width, pick one of the suggested layouts or draw your own
 key by key, then follow a checklist (or a printed template) that shows exactly
-which way to flip each of the jig's 62 adjustable keys.
+which way to flip each of the jig's 62 adjustable keys. The box maker turns the
+joint into a box: a 3D preview, an optional bottom panel in a groove, and a cut
+list that packs the parts onto the boards you have.
 
 Measurements are shown in **millimetres by default**. The jig itself is
 imperial (1/8" keys); switch to inches under Options, where widths are shown
@@ -50,51 +52,66 @@ From the owner's manual (rev. 012226):
 
 ## Features
 
-- Board width input in mm, snapped to whole keys. The leftover is shown so you
-  know how much the last finger is trimmed or extended.
+The app has three tabs: **Layout**, **Box** and **Jig**. On a phone they sit at
+the bottom of the screen; the open tab is kept in the URL (`#box`).
+
+### Layout
+
+- Board width input, snapped to whole keys. The leftover is shown so you know
+  how much the last finger is trimmed or extended.
 - **Width recommendation**: if your width doesn't line up with the keys, the app
   suggests the nearest widths that do (one narrower, one wider), so the end
   fingers come out full width. It also suggests widths that give a
   symmetrical joint.
-- Blade selection (1/8", 3/16", 1/4"), which sets the minimum finger width.
+- Blade selection (1/8", 3/16", 1/4") and units (mm or inches) under Options.
+  The blade sets the narrowest finger the suggestions use.
 - Suggested layouts with equal fingers, from fine to coarse.
 - An editor that works on a phone: a top-down view of the template keys, like
   looking down at the jig, where you tap a key to flip it, plus a list of runs
   you can grow or shrink a key at a time. Layouts that break the jig's rules
   are flagged.
-- **Transfer to jig**: a full-screen checklist of the keys to set. Tap a key
-  (or a whole run) once it's set on the jig; progress is saved per layout and
-  the screen stays on where the phone allows it.
 - **Saved layouts**: save a layout under a name and open it again later from
   the Saved panel, which also lists the last ten layouts you worked on. They
   are kept in the browser on that device; use Copy link to move one to
   another device.
-- **Three tabs**: Layout (the joint), Box (the box maker) and Jig (setting up
-  and cutting). On a phone the tabs are at the bottom of the screen.
-- **Box maker**: enter the box's outside length, depth and height (the height
-  is the board width), the board thickness, how many boxes and your saw kerf.
-  - A 3D preview of the finished box (three.js): rotate or zoom, and pull the
-    boards apart to see the joint.
-  - Optionally a bottom panel in a groove. The groove goes in the lowest
-    finger of the short sides that leaves 5 mm of wood under it, hidden inside
-    the joint. The app says where to cut it, how big to make the panel and
-    when it needs a rabbet.
-  - A cut list drawn to scale: each part with its joint and groove, and the
-    bottom.
-  - The length to rough-cut for each box (all four sides plus kerfs, front,
-    side, back, side so the grain wraps around), and how the boxes pack onto
-    the boards you have (2400 mm by default): boxes stay together on a board
-    where they fit, a last box can go into the offcuts if that saves a board,
-    and each board is drawn with its offcut. Turn off grain matching to pack
-    the parts on the fewest boards instead, with the offcut on the last one.
-- **Jig**: the template keys, Transfer to jig, the cut order (board B, flip,
-  board A, grooves, bottoms) and printing.
+
+### Box
+
+- Enter the box's outside length, depth and height (the height is the board
+  width, shared with Layout), the board thickness, how many boxes and your saw
+  kerf (3 mm by default).
+- A 3D preview of the finished box (three.js): rotate or zoom, and pull the
+  boards apart to see the joint.
+- Optionally a bottom panel in a groove. The groove goes in the lowest finger
+  of the short sides that leaves 5 mm of wood under it, hidden inside the
+  joint. The app says where to cut it, how big to make the panel and when it
+  needs a rabbet.
+- A cut list drawn to scale: each part with its joint and groove, and the
+  bottom.
+- **From the board**: the length to rough-cut for each box (all four sides
+  plus kerfs), and how the parts pack onto the boards you have (2400 mm by
+  default), each board drawn with its offcut. With grain matching on, each
+  box's front, side, back and side stay together in that order so the grain
+  wraps around the corners (a last box may go into the offcuts if that saves a
+  board). With it off, the parts go on the fewest boards, with the offcut on
+  the last one.
+
+### Jig
+
+- The template keys and **Transfer to jig**: a full-screen checklist of the
+  keys to set. Tap a key (or a whole run) once it's set on the jig; progress
+  is saved per layout and the screen stays on where the phone allows it.
+- The cut order: board B with the template facing the table, flip the
+  template, board A, then the grooves and bottoms.
 - A printable template: the keys at 1:1 seen from above, numbered 1–62 from the
   fence end, a list of runs, a drawing of both boards (A and B), a scale check
   ruler and the cut list.
-- Shareable links: the layout is kept in the URL. Shared links unfurl in Slack
-  and similar apps with a description of the layout and an image of both
-  boards (Open Graph tags, `/og.png`). Links point at
+
+### Sharing
+
+- Shareable links: the layout and the box settings are kept in the URL. Shared
+  links unfurl in Slack and similar apps with a description of the layout and
+  an image of both boards (Open Graph tags, `/og.png`). Links point at
   https://boxjoints.edholm.dev; set `-base-url` / `BOX_JOINTER_BASE_URL` to
   host it elsewhere (empty uses the request's host).
 
