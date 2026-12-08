@@ -399,17 +399,33 @@ function renderPrint() {
 }
 
 // ---------- URL state ----------
-function syncURL() {
+// shareParams is the current design as a query string: the share link's,
+// and what a saved layout stores.
+function shareParams() {
   const q = new URLSearchParams({ w: units.input(state.width), b: state.blade });
   if (state.layout.length) q.set("l", state.layout.join("."));
   q.set("bl", units.input(state.box.length));
   q.set("bd", units.input(state.box.depth));
   q.set("bt", units.input(state.box.thickness));
-  history.replaceState(null, "", `?${q}`);
+  return q.toString();
+}
+
+let lastParams = null;
+function syncURL() {
+  const params = shareParams();
+  history.replaceState(null, "", `?${params}`);
+  // Any change after the first render counts as working on a layout.
+  if (lastParams !== null && params !== lastParams) scheduleRecent();
+  lastParams = params;
+  renderDesignStatus();
 }
 
 function readURL() {
-  const q = new URLSearchParams(location.search);
+  applyParams(new URLSearchParams(location.search));
+}
+
+// applyParams sets the state from share-link parameters.
+function applyParams(q) {
   const w = parseFloat(q.get("w"));
   if (w > 0) state.width = w;
   if (cfg.blades.some((b) => b.id === q.get("b"))) state.blade = q.get("b");
@@ -463,6 +479,7 @@ function bind() {
   document.addEventListener("click", (e) => {
     const t = e.target.closest("button");
     if (!t) return;
+    if (handleDesignClick(t)) return;
     if (t.dataset.blade) {
       state.blade = t.dataset.blade;
       renderBlades();
@@ -506,6 +523,7 @@ function bind() {
       saveTransfer();
       renderTransfer();
     } else if (t.id === "print") {
+      recordRecent();
       renderPrint();
       window.print();
     }
@@ -611,6 +629,7 @@ function scrollToNext() {
 }
 
 async function openTransfer() {
+  recordRecent();
   loadTransfer();
   renderTransfer();
   const dlg = $("#transfer-view");
@@ -735,6 +754,381 @@ function fitToBoard() {
   state.layout = l;
 }
 
+// ---------- Saved layouts ----------
+// Saved layouts and a list of recent ones, kept in localStorage on this
+// device. Each entry stores the share-link parameters (see shareParams), so
+// loading one is the same as opening its link. The saved layout being worked
+// on is remembered per tab, so the page can say when it has been edited.
+const SAVED_KEY = "box-jointer:saved";
+const RECENT_KEY = "box-jointer:recent";
+const CURRENT_KEY = "box-jointer:current";
+const RECENT_MAX = 10;
+const RECENT_DELAY_MS = 8000;
+
+const designs = { currentId: null, menuId: null, deleted: null, saveMode: null };
+let recentTimer;
+let toastTimer;
+
+function readList(key) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || "[]");
+    return Array.isArray(v) ? v.filter((d) => d && typeof d.params === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeList(key, list) {
+  try {
+    localStorage.setItem(key, JSON.stringify(list));
+  } catch {
+    // Private mode or full storage: nothing is kept.
+  }
+}
+
+const savedList = () => readList(SAVED_KEY);
+const findSaved = (id) => savedList().find((d) => d.id === id);
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
+
+const esc = (s) =>
+  String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+// designKey identifies a layout on a board, ignoring the 3D preview's box
+// sizes, so recent entries don't repeat for every box tweak.
+function designKey(params) {
+  const q = new URLSearchParams(params);
+  return `${q.get("w")}|${q.get("b")}|${q.get("l")}`;
+}
+
+// describe summarises share-link parameters for a list row.
+function describe(params) {
+  const q = new URLSearchParams(params);
+  const layout = (q.get("l") || "").split(".").map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  const blade = cfg.blades.find((b) => b.id === q.get("b")) || cfg.blades[0];
+  const w = parseFloat(q.get("w")) || 0;
+  return { layout, meta: `${units.size(w)} · ${blade.name} · ${layout.length} runs` };
+}
+
+function defaultName() {
+  return `${units.size(state.width)} · ${state.layout.length} runs`;
+}
+
+// transferProgress reads the Transfer checklist kept for a layout.
+function transferProgress(layout) {
+  const total = sum(layout);
+  if (!total) return "";
+  let done = [];
+  try {
+    done = JSON.parse(localStorage.getItem(`box-jointer:transfer:${layout.join(".")}`) || "[]");
+  } catch {
+    done = [];
+  }
+  const n = new Set(done.filter((i) => Number.isInteger(i) && i >= 0 && i < total)).size;
+  if (!n) return "";
+  return n === total ? `<small class="ok">All ${total} keys set ✓</small>` : `<small class="ok">${n} of ${total} keys set</small>`;
+}
+
+function formatWhen(ts) {
+  const d = new Date(ts);
+  const today = new Date();
+  const days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 86400000);
+  const time = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  if (days === 0) return `Today ${time}`;
+  if (days === 1) return `Yesterday ${time}`;
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+}
+
+// ----- Current design -----
+function loadCurrentDesign() {
+  let id = null;
+  try {
+    id = sessionStorage.getItem(CURRENT_KEY);
+  } catch {}
+  designs.currentId = id && findSaved(id) ? id : null;
+}
+
+function setCurrentDesign(id) {
+  designs.currentId = id;
+  try {
+    if (id) sessionStorage.setItem(CURRENT_KEY, id);
+    else sessionStorage.removeItem(CURRENT_KEY);
+  } catch {}
+  renderDesignStatus();
+}
+
+function renderDesignStatus() {
+  const list = savedList();
+  $("#saved-count").textContent = list.length || "";
+  const el = $("#design-status");
+  const d = designs.currentId && list.find((x) => x.id === designs.currentId);
+  if (!d) {
+    el.hidden = true;
+    return;
+  }
+  const edited = d.params !== shareParams();
+  el.innerHTML = `${esc(d.name)}${edited ? ' · <span class="edited">edited</span>' : ""}`;
+  el.hidden = false;
+}
+
+// ----- Recent -----
+function scheduleRecent() {
+  clearTimeout(recentTimer);
+  recentTimer = setTimeout(recordRecent, RECENT_DELAY_MS);
+}
+
+function recordRecent() {
+  clearTimeout(recentTimer);
+  if (!state.layout.length) return;
+  const params = shareParams();
+  const key = designKey(params);
+  const list = readList(RECENT_KEY).filter((r) => designKey(r.params) !== key);
+  list.unshift({ params, usedAt: Date.now() });
+  writeList(RECENT_KEY, list.slice(0, RECENT_MAX));
+}
+
+// Recent layouts that aren't also saved.
+function recentList() {
+  const saved = new Set(savedList().map((d) => designKey(d.params)));
+  return readList(RECENT_KEY).filter((r) => !saved.has(designKey(r.params)));
+}
+
+// ----- Loading -----
+function loadDesign(params, id = null) {
+  applyParams(new URLSearchParams(params));
+  syncInputs();
+  renderBlades();
+  setCurrentDesign(id);
+  $("#saved-view").close();
+  loadPlan();
+}
+
+// ----- Save sheet -----
+// kind is "save" (the current layout) or "rename" (a saved one, by id).
+function openSaveSheet(kind, id = null) {
+  designs.saveMode = { kind, id };
+  const current = kind === "save" && designs.currentId ? findSaved(designs.currentId) : null;
+  const target = kind === "rename" ? findSaved(id) : current;
+  $("#save-h").textContent = kind === "rename" ? "Rename layout" : "Save layout";
+  $("#save-submit").textContent = kind === "rename" ? "Rename" : current ? "Update" : "Save";
+  $("#save-new").hidden = !current;
+  $("#save-name").value = target ? target.name : defaultName();
+  $("#save-meta").textContent = describe(kind === "rename" ? target.params : shareParams()).meta;
+  $("#save-error").hidden = true;
+  $("#save-view").showModal();
+  $("#save-name").select();
+}
+
+function saveName() {
+  const name = $("#save-name").value.trim();
+  $("#save-error").hidden = !!name;
+  if (!name) $("#save-name").focus();
+  return name;
+}
+
+function saveAsNew(name) {
+  const now = Date.now();
+  const d = { id: newId(), name, params: shareParams(), savedAt: now, updatedAt: now };
+  writeList(SAVED_KEY, [d, ...savedList()]);
+  setCurrentDesign(d.id);
+}
+
+function submitSave() {
+  const name = saveName();
+  if (!name) return;
+  const { kind, id } = designs.saveMode;
+  const list = savedList();
+  const target = list.find((d) => d.id === (kind === "rename" ? id : designs.currentId));
+  if (kind === "rename" && target) {
+    target.name = name;
+    writeList(SAVED_KEY, list);
+  } else if (target) {
+    Object.assign(target, { name, params: shareParams(), updatedAt: Date.now() });
+    writeList(SAVED_KEY, list);
+  } else {
+    saveAsNew(name);
+  }
+  $("#save-view").close();
+  renderDesignStatus();
+  if ($("#saved-view").open) renderSaved();
+}
+
+// ----- Saved panel -----
+function designRow(cls, params, title, lines, actions) {
+  const { layout } = describe(params);
+  const thumb = layout.length ? boardSVG(layout, TOWARD, { labels: false }) : "";
+  return `<li class="design ${cls}">${actions.open}${thumb}<span class="design-text">${title}${lines}</span></button>${actions.side}${actions.menu || ""}</li>`;
+}
+
+function renderSaved() {
+  const saved = [...savedList()].sort((a, b) => b.updatedAt - a.updatedAt);
+  const recent = recentList();
+  let html = "";
+  if (saved.length) {
+    html += `<ul class="designs">${saved
+      .map((d) => {
+        const { meta, layout } = describe(d.params);
+        const open = designs.menuId === d.id;
+        return designRow(
+          "",
+          d.params,
+          `<b>${esc(d.name)}</b>`,
+          `<small>${meta}</small>${transferProgress(layout) || `<small>Saved ${formatWhen(d.updatedAt)}</small>`}`,
+          {
+            open: `<button type="button" class="design-open" data-open-saved="${d.id}">`,
+            side: `<button type="button" data-menu="${d.id}" aria-expanded="${open}" aria-label="More for ${esc(d.name)}">⋯</button>`,
+            menu: open
+              ? `<div class="design-actions">
+                  <button type="button" data-rename="${d.id}">Rename</button>
+                  <button type="button" data-copy="${d.id}">Copy link</button>
+                  <button type="button" data-delete="${d.id}" class="danger">Delete</button>
+                </div>`
+              : "",
+          },
+        );
+      })
+      .join("")}</ul>`;
+  } else {
+    html += `<p class="designs-empty">Tap Save on a layout to keep it here. Layouts you work on also show up under Recent.</p>`;
+  }
+  if (recent.length) {
+    html += `<h3 class="designs-h">Recent, not saved</h3><ul class="designs">${recent
+      .map((r, i) => {
+        const { meta } = describe(r.params);
+        return designRow("recent", r.params, `<b>${meta}</b>`, `<small>${formatWhen(r.usedAt)}</small>`, {
+          open: `<button type="button" class="design-open" data-open-recent="${i}">`,
+          side: `<button type="button" data-save-recent="${i}" aria-label="Save this layout"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 3h10v14l-5-4-5 4Z"/></svg></button>`,
+        });
+      })
+      .join("")}</ul>`;
+  }
+  $("#saved-list").innerHTML = html;
+}
+
+function openSaved() {
+  designs.menuId = null;
+  renderSaved();
+  hideToast();
+  $("#saved-view").showModal();
+}
+
+function showToast(text, undo = false) {
+  const t = $("#toast");
+  t.innerHTML = `<span>${esc(text)}</span>${undo ? '<button type="button" data-undo="1">Undo</button>' : ""}`;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 5000);
+}
+
+function hideToast() {
+  $("#toast").hidden = true;
+  designs.deleted = null;
+}
+
+function deleteDesign(id) {
+  const list = savedList();
+  const index = list.findIndex((d) => d.id === id);
+  if (index < 0) return;
+  const [d] = list.splice(index, 1);
+  writeList(SAVED_KEY, list);
+  const wasCurrent = designs.currentId === id;
+  if (wasCurrent) setCurrentDesign(null);
+  designs.menuId = null;
+  renderSaved();
+  renderDesignStatus();
+  showToast(`Deleted “${d.name}”`, true);
+  designs.deleted = { d, index, wasCurrent };
+}
+
+function undoDelete() {
+  const del = designs.deleted;
+  if (!del) return;
+  const list = savedList();
+  list.splice(Math.min(del.index, list.length), 0, del.d);
+  writeList(SAVED_KEY, list);
+  if (del.wasCurrent) setCurrentDesign(del.d.id);
+  hideToast();
+  renderSaved();
+  renderDesignStatus();
+}
+
+async function copyLink(id) {
+  const d = findSaved(id);
+  if (!d) return;
+  try {
+    await navigator.clipboard.writeText(`${location.origin}/?${d.params}`);
+    showToast("Link copied");
+  } catch {
+    showToast("Couldn't copy the link");
+  }
+  designs.menuId = null;
+  renderSaved();
+}
+
+// handleDesignClick handles the buttons of the save sheet and saved panel. It
+// returns true if it handled the click.
+function handleDesignClick(t) {
+  const ds = t.dataset;
+  if (t.id === "save") openSaveSheet("save");
+  else if (t.id === "save-close") $("#save-view").close();
+  else if (t.id === "save-new") {
+    const name = saveName();
+    if (!name) return true;
+    saveAsNew(name);
+    $("#save-view").close();
+  } else if (t.id === "saved-open") openSaved();
+  else if (t.id === "saved-close") $("#saved-view").close();
+  else if (ds.openSaved) {
+    const d = findSaved(ds.openSaved);
+    if (d) loadDesign(d.params, d.id);
+  } else if (ds.openRecent) {
+    const r = recentList()[+ds.openRecent];
+    if (r) loadDesign(r.params);
+  } else if (ds.saveRecent) {
+    const r = recentList()[+ds.saveRecent];
+    if (r) {
+      loadDesign(r.params);
+      openSaveSheet("save");
+    }
+  } else if (ds.menu) {
+    designs.menuId = designs.menuId === ds.menu ? null : ds.menu;
+    renderSaved();
+  } else if (ds.rename) openSaveSheet("rename", ds.rename);
+  else if (ds.copy) copyLink(ds.copy);
+  else if (ds.delete) deleteDesign(ds.delete);
+  else if (ds.undo) undoDelete();
+  else return false;
+  return true;
+}
+
+function bindDesigns() {
+  $("#save-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    submitSave();
+  });
+  $("#save-name").addEventListener("input", () => ($("#save-error").hidden = true));
+  for (const d of [$("#save-view"), $("#saved-view")]) {
+    d.addEventListener("click", (e) => {
+      if (e.target === d) d.close();
+    });
+  }
+  // Keep the recent list when the tab is closed before the timer fires.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && recentTimer) {
+      clearTimeout(recentTimer);
+      recentTimer = null;
+      recordRecent();
+    }
+  });
+  // Saves made in another tab.
+  window.addEventListener("storage", (e) => {
+    if (e.key === SAVED_KEY) {
+      renderDesignStatus();
+      if ($("#saved-view").open) renderSaved();
+    }
+  });
+  renderDesignStatus();
+}
+
 // ---------- Theme ----------
 // The theme is "auto" (follow the system), "light" or "dark". index.html
 // applies the saved choice before the first paint; this keeps the switch in
@@ -773,6 +1167,13 @@ function bindTheme() {
   renderTheme();
 }
 
+function syncInputs() {
+  $("#width").value = units.input(state.width);
+  $("#box-length").value = units.input(state.box.length);
+  $("#box-depth").value = units.input(state.box.depth);
+  $("#box-thickness").value = units.input(state.box.thickness);
+}
+
 // ---------- Init ----------
 async function init() {
   bindTheme();
@@ -783,14 +1184,13 @@ async function init() {
     return;
   }
   readURL();
-  $("#width").value = units.input(state.width);
-  $("#box-length").value = units.input(state.box.length);
-  $("#box-depth").value = units.input(state.box.depth);
-  $("#box-thickness").value = units.input(state.box.thickness);
+  loadCurrentDesign();
+  syncInputs();
   renderBlades();
   bind();
   bindOptions();
   bindTransfer();
+  bindDesigns();
   await loadPlan();
 }
 

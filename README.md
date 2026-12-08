@@ -62,6 +62,10 @@ From the owner's manual (rev. 012226):
 - **Transfer to jig**: a full-screen checklist of the keys to set. Tap a key
   (or a whole run) once it's set on the jig; progress is saved per layout and
   the screen stays on where the phone allows it.
+- **Saved layouts**: save a layout under a name and open it again later from
+  the Saved panel, which also lists the last ten layouts you worked on. They
+  are kept in the browser on that device; use Copy link to move one to
+  another device.
 - A 3D preview of the finished box (three.js): set the length, depth and board
   thickness, rotate or zoom, and pull the boards apart to see the joint.
 - A printable template: the keys at 1:1 seen from above, numbered 1–62 from the

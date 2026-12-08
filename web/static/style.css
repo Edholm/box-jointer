@@ -25,9 +25,10 @@
 :root[data-theme=dark] { color-scheme: dark; }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; padding-bottom: env(safe-area-inset-bottom); }
 
-.top { padding: 20px 16px 4px; }
+.top { max-width: 720px; margin: 0 auto; padding: 20px 12px 4px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .top h1 { margin: 0; font-size: 1.5rem; }
 .sub { margin: 2px 0 0; color: var(--muted); font-size: .9rem; }
 
@@ -42,7 +43,8 @@ main { max-width: 720px; margin: 0 auto; padding: 8px 12px 24px; }
 h2 { font-size: 1.1rem; margin: 0 0 10px; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .card-head h2 { margin: 0; }
-.options-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; font-size: .9rem; color: var(--muted); }
+.options-btn svg { flex: none; }
+.options-btn { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; font-size: .9rem; color: var(--muted); }
 
 /* A bottom sheet on phones, a centred box on wider screens. */
 dialog.sheet {
@@ -58,12 +60,37 @@ dialog.sheet {
 dialog.sheet::backdrop { background: rgba(0, 0, 0, .5); }
 dialog.sheet .primary { width: 100%; min-height: 48px; margin-top: 4px; }
 @media (min-width: 600px) { dialog.sheet { margin: auto; border-radius: 16px; } }
+dialog.sheet.tall { height: 85dvh; max-height: 85dvh; overflow-y: auto; }
+@media (min-width: 600px) { dialog.sheet.tall { height: auto; max-height: 80dvh; } }
+
+/* ---------- Saved layouts ---------- */
+.count:not(:empty) { background: var(--line); color: var(--ink); border-radius: 999px; padding: 0 7px; font-size: .8rem; font-weight: 600; }
+.design-status { margin: -4px 0 10px; color: var(--muted); font-size: .9rem; }
+.design-status .edited { color: var(--accent); }
+.field-error { color: var(--bad); font-size: .85rem; margin: -6px 0 8px; }
+.designs { list-style: none; padding: 0; margin: 0; }
+.design { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
+.design-open { display: flex; align-items: center; gap: 12px; text-align: left; border: 0; background: none; padding: 10px 4px; min-width: 0; }
+.design-open svg { flex: 0 0 64px; width: 64px; height: auto; overflow: visible; }
+.design.recent .board-outline { fill: var(--line); stroke: var(--muted); }
+.design-text { display: grid; min-width: 0; }
+.design-text b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.design-text small { color: var(--muted); font-size: .8rem; }
+.design-text small.ok { color: var(--ok); }
+.design > button:not(.design-open) { border: 0; background: none; color: var(--muted); font-size: 1.2rem; line-height: 1; }
+.design-actions { grid-column: 1 / -1; display: flex; gap: 8px; padding: 0 0 10px; }
+.design-actions button { flex: 1; font-size: .9rem; }
+.design-actions .danger { color: var(--bad); }
+.designs-empty { color: var(--muted); font-size: .95rem; padding: 12px 0; }
+.designs-h { font-size: .85rem; color: var(--muted); font-weight: 600; margin: 18px 0 2px; }
+.toast { position: sticky; bottom: 0; margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--ink); color: var(--bg); border-radius: 10px; padding: 6px 6px 6px 14px; font-size: .9rem; }
+.toast button { background: none; border: 0; color: inherit; font-weight: 600; text-decoration: underline; }
 h3 { font-size: .95rem; margin: 18px 0 6px; }
 .hint { color: var(--muted); font-size: .85rem; margin: 0 0 8px; }
 
 .field { display: block; border: 0; padding: 0; margin: 0 0 12px; }
 .field > span, .field legend { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; padding: 0; }
-input[type=number] {
+input[type=number], input[type=text] {
   width: 100%;
   font: inherit;
   font-size: 1.25rem;
@@ -252,9 +279,6 @@ dialog.transfer::backdrop { background: rgba(0, 0, 0, .6); }
 
 #print-view { display: none; }
 
-@media (min-width: 640px) {
-  .top { text-align: center; }
-}
 
 /* ---------- Print ---------- */
 @page { size: A4 landscape; margin: 10mm; }
