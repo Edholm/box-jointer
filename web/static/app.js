@@ -1230,12 +1230,12 @@ function grooveDetailSVG(part, plan) {
   </svg>`;
 }
 
-// grooveNote describes the groove on one part, under its drawing.
-function grooveNote(part, plan) {
-  const stopped = plan.stoppedOn === part.id;
-  return `Groove: ${units.len(plan.groove)} wide and ${units.len(plan.depth)} deep, ${units.len(plan.y0)} up from the bottom edge, ${
-    stopped ? `stopped ${units.len(plan.stopFromEnd)} from each end` : "straight through"
-  }.`;
+// grooveNote describes the groove, which is the same on every side; only
+// where it ends differs.
+function grooveNote(plan) {
+  const names = { a: "the front and back", b: "the sides" };
+  const through = names[plan.stoppedOn === "a" ? "b" : "a"];
+  return `Groove, the same on all four sides: ${units.len(plan.groove)} wide and ${units.len(plan.depth)} deep, ${units.len(plan.y0)} up from the bottom edge. Straight through on ${through}; stopped ${units.len(plan.stopFromEnd)} from each end on ${names[plan.stoppedOn]}.`;
 }
 
 // panelSVG draws the bottom from above, with the rabbet's edge dashed if the
@@ -1504,13 +1504,14 @@ function renderCutList(issue, plan) {
   const rows = parts
     .map((p) => {
       const side = p.id !== "bottom";
-      const grooved = side && plan?.fits;
+      // The groove's end view goes once, after the last side.
+      const grooved = p.id === "b" && plan?.fits;
       const draw = side ? partSVG(p, plan) : panelSVG(p, plan);
       return `<li>
         <div class="part-head"><b>${p.name}</b><span class="qty">${p.qty}×</span></div>
         <div class="part-size">${units.dims(p.len, p.wid, p.thk)} <small>· ${p.note}</small></div>
         <div class="part-draw${side ? "" : " panel"}" style="width:${(100 * p.len) / longest}%">${draw}</div>
-        ${grooved ? `<div class="groove-row">${grooveDetailSVG(p, plan)}<p class="groove-note">${grooveNote(p, plan)}</p></div>` : ""}
+        ${grooved ? `<div class="groove-row">${grooveDetailSVG(p, plan)}<p class="groove-note">${grooveNote(plan)}</p></div>` : ""}
       </li>`;
     })
     .join("");
