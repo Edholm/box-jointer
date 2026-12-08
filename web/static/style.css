@@ -375,3 +375,10 @@ dialog.transfer::backdrop { background: rgba(0, 0, 0, .6); }
 .stock-edge { fill: none; stroke: var(--wood-edge); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .offcut { fill: var(--line); opacity: .6; }
 .stock .box-label { font-weight: 700; paint-order: stroke; stroke: var(--wood); stroke-width: 6px; stroke-linejoin: round; }
+.dim line { stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.groove-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.groove-detail { flex: none; height: 110px; width: auto; overflow: visible; }
+.groove-detail .board-outline { stroke-width: 1; vector-effect: non-scaling-stroke; }
+.groove-detail text { fill: var(--ink); font-weight: 600; }
+.groove-detail text.face { fill: var(--muted); font-weight: 400; }
+.groove-note { font-size: .85rem; color: var(--muted); margin: 0; }

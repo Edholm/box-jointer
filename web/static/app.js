@@ -1199,6 +1199,45 @@ function partSVG(part, plan) {
     <path class="board-outline" d="${d}"/>${groove}</svg>`;
 }
 
+// grooveDetailSVG is an end view of a side at the groove: the board's
+// thickness, with the groove cut into its inside face, and the groove's
+// height above the bottom edge, width and depth. It's drawn at a fixed height
+// (see .groove-detail), so its text can be sized in mm and stay readable.
+function grooveDetailSVG(part, plan) {
+  const t = part.thk;
+  const H = part.wid;
+  const { y0, groove: g, depth: d } = plan;
+  const fs = H / 9; // about 13px at the CSS height
+  const Y = (v) => H - v;
+  const section = `M0 ${Y(0)} H${t} V${Y(y0)} H${t - d} V${Y(y0 + g)} H${t} V${Y(H)} H0 Z`;
+  const x = t + fs * 0.6; // dimension line
+  const tick = fs * 0.3;
+  const ticks = [0, y0, y0 + g].map((v) => `<line x1="${x - tick}" y1="${Y(v)}" x2="${x + tick}" y2="${Y(v)}"/>`).join("");
+  // Labels to the right: how far up, then the width, then the depth above
+  // it, pushed apart if they would overlap.
+  const gap = fs * 1.25;
+  const upY = Math.min(Y(y0 / 2), Y(0) - fs * 0.2);
+  const wideY = Math.min(Y(y0 + g / 2), upY - gap);
+  const deepY = Math.min(Y(y0 + g) - fs * 0.5, wideY - gap);
+  const label = (y, text) => `<text x="${x + fs * 0.6}" y="${y}" font-size="${fs}" dominant-baseline="central">${text}</text>`;
+  const w = x + fs * 7.5;
+  return `<svg class="groove-detail" viewBox="${-fs * 0.3} ${-fs * 0.3} ${w} ${H + fs * 0.6}" role="img" aria-label="End view of the groove">
+    <path class="board-outline" d="${section}"/>
+    <g class="dim"><line x1="${x}" y1="${Y(0)}" x2="${x}" y2="${Y(y0 + g)}"/>${ticks}
+      <line x1="${t - d}" y1="${Y(y0 + g) - fs * 0.35}" x2="${t}" y2="${Y(y0 + g) - fs * 0.35}"/></g>
+    ${label(upY, `${units.len(y0)} up`)}${label(wideY, `${units.len(g)} wide`)}${label(deepY, `${units.len(d)} deep`)}
+    <text class="face" x="${t / 2}" y="${fs * 0.5}" font-size="${fs * 0.7}" text-anchor="middle" dominant-baseline="central">in →</text>
+  </svg>`;
+}
+
+// grooveNote describes the groove on one part, under its drawing.
+function grooveNote(part, plan) {
+  const stopped = plan.stoppedOn === part.id;
+  return `Groove: ${units.len(plan.groove)} wide and ${units.len(plan.depth)} deep, ${units.len(plan.y0)} up from the bottom edge, ${
+    stopped ? `stopped ${units.len(plan.stopFromEnd)} from each end` : "straight through"
+  }.`;
+}
+
 // panelSVG draws the bottom from above, with the rabbet's edge dashed if the
 // panel needs a tongue.
 function panelSVG(part, plan) {
@@ -1464,11 +1503,14 @@ function renderCutList(issue, plan) {
   const n = state.box.count;
   const rows = parts
     .map((p) => {
-      const draw = p.id === "bottom" ? panelSVG(p, plan) : partSVG(p, plan);
+      const side = p.id !== "bottom";
+      const grooved = side && plan?.fits;
+      const draw = side ? partSVG(p, plan) : panelSVG(p, plan);
       return `<li>
         <div class="part-head"><b>${p.name}</b><span class="qty">${p.qty}×</span></div>
         <div class="part-size">${units.dims(p.len, p.wid, p.thk)} <small>· ${p.note}</small></div>
-        <div class="part-draw${p.id === "bottom" ? " panel" : ""}" style="width:${(100 * p.len) / longest}%">${draw}</div>
+        <div class="part-draw${side ? "" : " panel"}" style="width:${(100 * p.len) / longest}%">${draw}</div>
+        ${grooved ? `<div class="groove-row">${grooveDetailSVG(p, plan)}<p class="groove-note">${grooveNote(p, plan)}</p></div>` : ""}
       </li>`;
     })
     .join("");
