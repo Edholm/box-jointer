@@ -175,9 +175,15 @@ function validate(layout) {
   layout.forEach((r, i) => {
     if (r < minRun()) shortRuns.add(i);
   });
+  // The manual's minimum is advice: a thin enough blade cuts a 1-key socket.
   if (shortRuns.size) {
     const blade = cfg.blades.find((b) => b.id === state.blade).name;
-    errors.push(`With a ${blade} blade every finger and socket needs at least ${minRun()} keys.`);
+    const runs = [...shortRuns].map((i) => i + 1);
+    const which = runs.length === 1 ? `Run ${runs[0]} is` : `Runs ${runs.slice(0, -1).join(", ")} and ${runs.at(-1)} are`;
+    warnings.push(
+      `${which} narrower than the ${minRun()} keys (${units.len(keysToMM(minRun()))}) the manual asks for with a ${blade} blade. ` +
+        `That's fine if your blade cuts a clean socket that narrow; test on scrap first.`,
+    );
   }
   const boardKeys = state.plan?.keys;
   if (boardKeys && total !== boardKeys && total <= cfg.maxKeys) {
@@ -283,8 +289,9 @@ function renderBlades() {
   $("#blade-summary").textContent = units === metric ? `${current.name} blade (${units.size(current.thicknessMM)})` : `${current.name} blade`;
   $("#options").setAttribute("aria-label", `Options: ${current.name} blade`);
   $("#blade-hint").textContent =
-    "Sets the narrowest finger and socket: " +
-    cfg.blades.map((b) => `${b.minRun} keys (${units.len(keysToMM(b.minRun))}) with ${b.name}`).join(", ") + ".";
+    "Suggestions keep to the manual's narrowest finger and socket: " +
+    cfg.blades.map((b) => `${b.minRun} keys (${units.len(keysToMM(b.minRun))}) with ${b.name}`).join(", ") +
+    ". You can edit narrower runs; they get a warning.";
 }
 
 function widthChips(opts, label) {

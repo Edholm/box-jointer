@@ -71,6 +71,10 @@ uses integer **key counts**; convert to length only for display.
     socket on one board is a pin on the other.
   - The first run (`Toward`) also needs that minimum. This is the manual's "the
     first two keys (three for 1/4" blades) must face you".
+  - The minimum is a **warning, not an error** (`Layout.ShortRuns`): a blade
+    thinner than one key (≈3.34 mm), such as a 3 mm blade, cuts 1-key pins.
+    Suggestions keep to the minimum; the editor allows down to 1 key.
+    `Layout.Validate` checks only the hard limits.
   - A layout spans at most 62 keys, the adjustable ones.
   - The board width is snapped to the nearest whole key. Show the leftover
     (positive or negative) so the user knows how much the last finger is

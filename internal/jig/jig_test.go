@@ -63,30 +63,44 @@ func TestValidate(t *testing.T) {
 	tests := []struct {
 		name    string
 		l       Layout
-		b       Blade
 		wantErr error
-		runIdx  int
 	}{
-		{"ok", Layout{3, 2, 3}, Blade1_8, nil, 0},
-		{"minimum two runs", Layout{2, 2}, Blade1_8, nil, 0},
-		{"full template", Layout{20, 21, 21}, Blade1_8, nil, 0},
-		{"one key too wide", Layout{21, 21, 21}, Blade1_8, ErrTooWide, 0},
-		{"one run", Layout{5}, Blade1_8, ErrTooFewRuns, 0},
-		{"empty", nil, Blade1_8, ErrTooFewRuns, 0},
-		{"too wide", Layout{32, 32}, Blade1_8, ErrTooWide, 0},
-		{"first run short", Layout{1, 2}, Blade1_8, ErrRunTooShort, 0},
-		{"quarter blade needs three", Layout{3, 2, 3}, Blade1_4, ErrRunTooShort, 1},
-		{"quarter blade ok", Layout{3, 3, 3}, Blade1_4, nil, 0},
+		{"ok", Layout{3, 2, 3}, nil},
+		{"minimum two runs", Layout{2, 2}, nil},
+		{"one-key runs", Layout{1, 1, 1}, nil},
+		{"full template", Layout{20, 21, 21}, nil},
+		{"one key too wide", Layout{21, 21, 21}, ErrTooWide},
+		{"one run", Layout{5}, ErrTooFewRuns},
+		{"empty", nil, ErrTooFewRuns},
+		{"too wide", Layout{32, 32}, ErrTooWide},
+		{"empty run", Layout{2, 0, 2}, ErrEmptyRun},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := tt.l.Validate(tt.b)
-			if !errors.Is(err, tt.wantErr) {
+			if err := tt.l.Validate(); !errors.Is(err, tt.wantErr) {
 				t.Fatalf("Validate() = %v, want %v", err, tt.wantErr)
 			}
-			var re *RunError
-			if errors.As(err, &re) && re.Index != tt.runIdx {
-				t.Errorf("RunError.Index = %d, want %d", re.Index, tt.runIdx)
+		})
+	}
+}
+
+func TestShortRuns(t *testing.T) {
+	tests := []struct {
+		name string
+		l    Layout
+		b    Blade
+		want []int
+	}{
+		{"ok", Layout{3, 2, 3}, Blade1_8, nil},
+		{"first run short", Layout{1, 2}, Blade1_8, []int{0}},
+		{"one-key pins", Layout{2, 1, 2, 1, 2}, Blade3_16, []int{1, 3}},
+		{"quarter blade needs three", Layout{3, 2, 3}, Blade1_4, []int{1}},
+		{"quarter blade ok", Layout{3, 3, 3}, Blade1_4, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.l.ShortRuns(tt.b); !slices.Equal(got, tt.want) {
+				t.Errorf("ShortRuns() = %v, want %v", got, tt.want)
 			}
 		})
 	}

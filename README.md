@@ -37,7 +37,9 @@ From the owner's manual (rev. 012226):
 - **Rules for the layout:**
   - Each finger needs at least **2 keys** with a 1/8" or 3/16" blade, or
     **3 keys** with a 1/4" blade. Each socket is a finger on the mating board,
-    so the same minimum applies to sockets.
+    so the same minimum applies to sockets. The app keeps to this in its
+    suggestions, but lets you edit narrower runs (down to 1 key) with a
+    warning, for a blade thin enough to cut them.
   - The left-most key is a fixed stop, not part of the layout; the stylus
     rests against it at the board's edge. The first 2 adjustable keys (3 for a
     1/4" blade) must face you.

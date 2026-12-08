@@ -122,7 +122,7 @@ func Suggest(keys int, b Blade) []Layout {
 			continue
 		}
 		l := Equal(keys, runs)
-		if l.Validate(b) != nil {
+		if l.Validate() != nil || len(l.ShortRuns(b)) > 0 {
 			continue
 		}
 		seen[runs] = true

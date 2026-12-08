@@ -116,8 +116,11 @@ func TestSuggest(t *testing.T) {
 			got := Suggest(keys, b)
 			seen := map[int]bool{}
 			for i, l := range got {
-				if err := l.Validate(b); err != nil {
+				if err := l.Validate(); err != nil {
 					t.Errorf("Suggest(%d, %v)[%d] = %v invalid: %v", keys, b, i, l, err)
+				}
+				if short := l.ShortRuns(b); len(short) > 0 {
+					t.Errorf("Suggest(%d, %v)[%d] = %v has short runs %v", keys, b, i, l, short)
 				}
 				if l.Keys() != keys {
 					t.Errorf("Suggest(%d, %v)[%d] = %v spans %d keys", keys, b, i, l, l.Keys())

@@ -76,8 +76,9 @@ func ParseBlade(id string) (Blade, error) {
 	return 0, fmt.Errorf("unknown blade %q", id)
 }
 
-// MinRun is the minimum number of keys per finger (and therefore per socket,
-// since a socket on one board is a finger on the other).
+// MinRun is the manual's minimum number of keys per finger (and therefore
+// per socket, since a socket on one board is a finger on the other).
+// Suggestions keep to it; a layout that doesn't only gets a warning.
 func (b Blade) MinRun() int {
 	if b == Blade1_4 {
 		return 3
@@ -139,36 +140,39 @@ func RunOrientation(i int) Orientation {
 
 // Validation errors.
 var (
-	ErrTooFewRuns  = errors.New("a box joint needs at least two runs")
-	ErrTooWide     = fmt.Errorf("layout is wider than the template (%d keys)", MaxKeys)
-	ErrRunTooShort = errors.New("run is shorter than the blade allows")
+	ErrTooFewRuns = errors.New("a box joint needs at least two runs")
+	ErrTooWide    = fmt.Errorf("layout is wider than the template (%d keys)", MaxKeys)
+	ErrEmptyRun   = errors.New("every run needs at least one key")
 )
 
-// RunError reports a run that breaks the minimum width.
-type RunError struct {
-	Index, Keys, Min int
-}
-
-func (e *RunError) Error() string {
-	return fmt.Sprintf("run %d is %d keys, minimum is %d", e.Index+1, e.Keys, e.Min)
-}
-
-func (e *RunError) Unwrap() error { return ErrRunTooShort }
-
-// Validate checks the layout against the jig's limits for the given blade.
-func (l Layout) Validate(b Blade) error {
+// Validate checks the layout against the jig's hard limits. Runs shorter than
+// the blade's minimum are allowed (a thin blade can cut a 1-key socket); see
+// ShortRuns.
+func (l Layout) Validate() error {
 	if len(l) < 2 {
 		return ErrTooFewRuns
 	}
 	if l.Keys() > MaxKeys {
 		return ErrTooWide
 	}
-	for i, r := range l {
-		if r < b.MinRun() {
-			return &RunError{Index: i, Keys: r, Min: b.MinRun()}
+	for _, r := range l {
+		if r < 1 {
+			return ErrEmptyRun
 		}
 	}
 	return nil
+}
+
+// ShortRuns returns the indices of runs narrower than the manual's minimum
+// for the blade (MinRun). These are a warning, not an error.
+func (l Layout) ShortRuns(b Blade) []int {
+	var out []int
+	for i, r := range l {
+		if r < b.MinRun() {
+			out = append(out, i)
+		}
+	}
+	return out
 }
 
 // Template returns the orientation of each adjustable key, index 0 being
