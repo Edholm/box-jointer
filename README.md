@@ -84,8 +84,10 @@ the bottom of the screen; the open tab is kept in the URL (`#box`).
   boards apart to see the joint.
 - Optionally a bottom panel in a groove. The groove goes in the lowest finger
   of the short sides that leaves 5 mm of wood under it, hidden inside the
-  joint. The app says where to cut it, how big to make the panel and when it
-  needs a rabbet.
+  joint. Set your own panel height to raise the bottom; the app warns when the
+  groove would cross into the next finger, and Fit to a finger moves it to the
+  nearest one it fits in. The app says where to cut it, how big to make the
+  panel and when it needs a rabbet.
 - A cut list drawn to scale: each part with its joint and groove, and the
   bottom.
 - **From the board**: the length to rough-cut for each box (all four sides

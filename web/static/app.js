@@ -132,7 +132,7 @@ const state = {
   // grain keeps each box's four sides together on a board, in order.
   box: { length: 300, depth: 200, thickness: 15, count: 1, kerf: 3, stock: 2400, grain: true },
   // Bottom panel set in a groove: shown in the 3D preview with its thickness.
-  bottom: { on: true, thickness: 6 },
+  bottom: { on: true, thickness: 6, height: null }, // height null: placed automatically
 };
 
 const minRun = () => cfg.blades.find((b) => b.id === state.blade).minRun;
@@ -510,6 +510,7 @@ function shareParams() {
   q.set("bd", mmParam(state.box.depth));
   q.set("bt", mmParam(state.box.thickness));
   q.set("bb", state.bottom.on ? mmParam(state.bottom.thickness) : "0");
+  if (state.bottom.on && state.bottom.height !== null) q.set("bh", mmParam(state.bottom.height));
   q.set("bn", String(state.box.count));
   q.set("bk", mmParam(state.box.kerf));
   q.set("bs", mmParam(state.box.stock));
@@ -564,6 +565,9 @@ function applyParams(q) {
   const bb = q.has("bb") ? parseFloat(q.get("bb")) : DEFAULT_BOTTOM_MM;
   state.bottom.on = bb > 0;
   if (bb > 0) state.bottom.thickness = bb;
+  // bh is the panel height; without it the groove is placed automatically.
+  const bh = parseFloat(q.get("bh"));
+  state.bottom.height = bh > 0 ? bh : null;
   // bn is the number of boxes and bk the saw kerf, for the cut list.
   const bn = parseInt(q.get("bn"), 10);
   state.box.count = bn >= 1 ? bn : DEFAULT_COUNT;
@@ -735,6 +739,22 @@ function bind() {
       syncURL();
     }
   });
+  $("#bottom-height").addEventListener("input", (e) => {
+    const v = units.parse(e.target.value);
+    if (e.target.value.trim() === "") state.bottom.height = null;
+    else if (v > 0) state.bottom.height = v;
+    else return;
+    renderBox();
+    syncURL();
+  });
+  $("#bottom-fit").addEventListener("click", () => {
+    const y0 = fitToFinger();
+    if (y0 === null) return;
+    state.bottom.height = y0;
+    $("#bottom-height").value = units.input(y0);
+    renderBox();
+    syncURL();
+  });
   $("#show-3d").addEventListener("click", openPreview);
   window.addEventListener("hashchange", () => showTab(tabFromHash(), { scroll: true }));
   $("#reset-view").addEventListener("click", () => {
@@ -893,34 +913,102 @@ function grooveIn(i, bt) {
   return { y0: Math.max(start + margin, BOTTOM_REST_MM), width };
 }
 
-function bottomPlan() {
+// runAt returns the index of the run that y mm up from the bottom edge is in.
+function runAt(y) {
+  let top = 0;
+  for (let i = 0; i < state.layout.length; i++) {
+    top += keysToMM(state.layout[i]);
+    if (y < top) return i;
+  }
+  return state.layout.length - 1;
+}
+
+const runStartMM = (i) => keysToMM(sum(state.layout.slice(0, i)));
+const fingerOf = (i) => (runOrientation(i) === TOWARD ? "a" : "b");
+// The front and back are board A (fingers on even runs), the sides board B.
+const shortBoardOf = () => (state.box.depth <= state.box.length ? "b" : "a");
+
+// fitToFinger suggests a panel height near the current one where the groove
+// fits inside one finger, with BOTTOM_REST_MM of wood under it: the nearest
+// such spot. A finger narrower than the panel gets a narrower groove, and the
+// panel a rabbet. Ties go to the wider groove, then to a finger on the
+// shorter boards. It returns null if no run has room.
+function fitToFinger() {
+  if (!state.layout.length) return null;
+  const bt = state.bottom.thickness;
+  const auto = bottomPlan(true);
+  const current = state.bottom.height ?? (auto && auto.fits ? auto.y0 : BOTTOM_REST_MM);
+  const shortBoard = shortBoardOf();
+  let best = null;
+  state.layout.forEach((_, i) => {
+    const g = grooveIn(i, bt);
+    if (!g) return;
+    const end = runStartMM(i) + keysToMM(state.layout[i]);
+    // In tenths of a mm, so the rounding can't push the groove out.
+    const lo = Math.ceil(Math.max(runStartMM(i) + BOTTOM_WALL_MM, BOTTOM_REST_MM) * 10 - 1e-6) / 10;
+    const top = Math.min(end - BOTTOM_WALL_MM, state.width - BOTTOM_REST_MM);
+    const hi = Math.floor((top - g.width) * 10 + 1e-6) / 10;
+    if (hi < lo) return;
+    const y0 = Math.min(hi, Math.max(lo, Math.round(current * 10) / 10));
+    const c = { y0, width: g.width, dist: Math.abs(y0 - current), short: fingerOf(i) === shortBoard };
+    const tie = best && Math.abs(c.dist - best.dist) < 1e-6;
+    const better =
+      !best ||
+      c.dist < best.dist - 1e-6 ||
+      (tie && (c.width > best.width || (c.width === best.width && c.short && !best.short)));
+    if (better) best = c;
+  });
+  return best ? best.y0 : null;
+}
+
+// bottomPlan places the groove: at the panel height the user set, or
+// automatically (always, with auto set).
+function bottomPlan(auto = false) {
   if (!state.bottom.on || !state.layout.length) return null;
   const t = state.box.thickness;
   const bt = state.bottom.thickness;
   const depth = t / 2; // half the board thickness
-  // The front and back are board A (fingers on even runs), the sides board B.
-  const shortBoard = state.box.depth <= state.box.length ? "b" : "a";
-  const fingerOf = (i) => (runOrientation(i) === TOWARD ? "a" : "b");
-  const runs = state.layout.map((_, i) => i);
-  let run = runs.find((i) => fingerOf(i) === shortBoard && grooveIn(i, bt));
-  if (run === undefined) run = runs.find((i) => grooveIn(i, bt));
-  if (run === undefined) return { fits: false, thickness: bt, shortBoard };
-  const g = grooveIn(run, bt);
-  const firstKey = sum(state.layout.slice(0, run));
-  const runKeys = state.layout[run];
+  const shortBoard = shortBoardOf();
+  const manual = !auto && state.bottom.height !== null;
+  let run, y0, width;
+  let crosses = false;
+  if (manual) {
+    // The groove takes what fits above y0 in its run, like an automatic one;
+    // with not even BOTTOM_MIN_GROOVE_MM there, it crosses into the next run.
+    y0 = state.bottom.height;
+    run = runAt(y0);
+    const room = runStartMM(run) + keysToMM(state.layout[run]) - BOTTOM_WALL_MM - y0;
+    width = Math.min(bt, Math.floor(room * 2 + 1e-6) / 2);
+    crosses = y0 < runStartMM(run) + BOTTOM_WALL_MM || width < BOTTOM_MIN_GROOVE_MM;
+    if (crosses) width = bt;
+  } else {
+    const runs = state.layout.map((_, i) => i);
+    run = runs.find((i) => fingerOf(i) === shortBoard && grooveIn(i, bt));
+    if (run === undefined) run = runs.find((i) => grooveIn(i, bt));
+    if (run === undefined) return { fits: false, thickness: bt, shortBoard };
+    ({ y0, width } = grooveIn(run, bt));
+  }
+  // The keys the groove spans: one run's, or more where it crosses runs.
+  const firstRun = crosses ? runAt(Math.max(0, y0 - BOTTOM_WALL_MM)) : run;
+  const topRun = crosses ? runAt(y0 + width + BOTTOM_WALL_MM - 0.001) : run;
+  const firstKey = sum(state.layout.slice(0, firstRun));
+  const lastKey = sum(state.layout.slice(0, topRun + 1));
+  const span = lastKey - firstKey;
   const reach = t - depth + BOTTOM_GAP_MM;
   return {
     fits: true,
+    manual,
+    crosses,
     thickness: bt,
-    groove: g.width,
+    groove: width,
     depth,
-    y0: g.y0,
+    y0,
     gap: BOTTOM_GAP_MM,
     shortBoard,
     onShort: fingerOf(run) === shortBoard,
-    keys: runKeys === 1 ? `key ${firstKey + 1}` : `keys ${firstKey + 1}–${firstKey + runKeys}`,
+    keys: span === 1 ? `key ${firstKey + 1}` : `keys ${firstKey + 1}–${lastKey}`,
     runStart: keysToMM(firstKey),
-    runEnd: keysToMM(firstKey + runKeys),
+    runEnd: keysToMM(lastKey),
     stoppedOn: fingerOf(run),
     stopFromEnd: t - depth,
     panelLength: state.box.length - 2 * reach,
@@ -932,11 +1020,17 @@ function bottomIssue() {
   const bt = state.bottom.thickness;
   if (!state.bottom.on) return "";
   if (bt < 2 || bt > 25) return `Bottom thickness should be between ${units.len(2)} and ${units.len(25)}.`;
+  const h = state.bottom.height;
+  if (h !== null && h + bt > state.width - BOTTOM_REST_MM)
+    return `The panel height plus the bottom's thickness must leave ${units.len(BOTTOM_REST_MM)} below the top of the ${units.len(state.width)} box.`;
   return "";
 }
 
 function renderBottomInfo(plan) {
   const el = $("#bottom-info");
+  const auto = plan && !plan.manual ? plan : bottomPlan(true);
+  $("#bottom-height").placeholder = auto && auto.fits ? `auto: ${units.input(auto.y0)}` : "auto";
+  $("#bottom-fit").disabled = !state.layout.length;
   if (!plan) {
     el.innerHTML = "";
     return;
@@ -949,20 +1043,26 @@ function renderBottomInfo(plan) {
   const through = names[plan.stoppedOn === "a" ? "b" : "a"];
   const stopped = names[plan.stoppedOn];
   let html = "";
-  if (!plan.onShort) {
+  if (plan.crosses) {
+    html += `<p class="warn">At ${units.len(plan.y0)} up, the ${units.len(plan.groove)} groove crosses from one finger into the next (${plan.keys}), so it will show at the corners. It needs ${units.len(BOTTOM_WALL_MM)} of wood above and below it inside one finger. Tap Fit to a finger to move it.</p>`;
+  } else if (plan.manual && plan.y0 < BOTTOM_REST_MM) {
+    html += `<p class="warn">Only ${units.len(plan.y0)} of wood is left under the groove, which can break off. ${units.len(BOTTOM_REST_MM)} or more is safer.</p>`;
+  }
+  if (!plan.onShort && !plan.manual) {
     html += `<p class="warn">No finger on ${names[plan.shortBoard]} has room for the groove, so it goes in the lowest run that does.</p>`;
   }
   if (plan.groove < plan.thickness) {
     // Say what limits the groove: the run's width, or the wood kept under it.
     const keys = `${plan.keys[0].toUpperCase()}${plan.keys.slice(1)}`;
-    const limit =
-      BOTTOM_REST_MM > plan.runStart + BOTTOM_WALL_MM
+    const limit = plan.manual
+      ? `${keys} end ${units.len(plan.runEnd)} from the bottom edge. Keeping ${units.len(BOTTOM_WALL_MM)} of wood above the groove`
+      : BOTTOM_REST_MM > plan.runStart + BOTTOM_WALL_MM
         ? `${keys} end ${units.len(plan.runEnd)} from the bottom edge. Keeping ${units.len(BOTTOM_REST_MM)} of wood under the groove and ${units.len(BOTTOM_WALL_MM)} above it`
         : `${keys} are ${units.len(plan.runEnd - plan.runStart)} wide. Keeping ${units.len(BOTTOM_WALL_MM)} of wood on each side of the groove, so it can't break into the next finger,`;
     html += `<p class="warn">${limit} leaves room for a ${units.len(plan.groove)} groove, less than the ${units.len(plan.thickness)} bottom. Rabbet the panel's edges on the top face to leave a ${units.len(plan.groove)} tongue, or use a thinner bottom.</p>`;
   }
   html +=
-    `<p>Cut the groove ${units.len(plan.groove)} wide and ${units.len(plan.depth)} deep, ${units.len(plan.y0)} up from the bottom edge, inside ${plan.keys}.</p>` +
+    `<p>Cut the groove ${units.len(plan.groove)} wide and ${units.len(plan.depth)} deep, ${units.len(plan.y0)} up from the bottom edge, ${plan.crosses ? "across" : "inside"} ${plan.keys}.</p>` +
     `<p>Run it straight through on ${through}: its ends are hidden inside the joint. On ${stopped}, stop it ${units.len(plan.stopFromEnd)} from each end so it doesn't come out through the end fingers.</p>` +
     `<p>Bottom panel: ${units.len(plan.panelLength)} × ${units.len(plan.panelDepth)}, leaving ${units.len(plan.gap)} at each edge. Let it float: don't glue it. For a solid wood panel, make it a few mm narrower across the grain so it can swell.</p>`;
   el.innerHTML = html;
@@ -1992,6 +2092,7 @@ function syncInputs() {
   $("#box-depth").value = units.input(state.box.depth);
   $("#box-thickness").value = units.input(state.box.thickness);
   $("#bottom-thickness").value = units.input(state.bottom.thickness);
+  $("#bottom-height").value = state.bottom.height === null ? "" : units.input(state.bottom.height);
 }
 
 // ---------- Init ----------

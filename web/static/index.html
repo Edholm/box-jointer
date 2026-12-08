@@ -134,6 +134,12 @@
     <div id="bottom-fields">
       <label class="field"><span>Bottom thickness (<span data-unit-label>mm</span>)</span>
         <input id="bottom-thickness" type="text" inputmode="decimal" autocomplete="off" data-length></label>
+      <div class="field-with-button">
+        <label class="field"><span>Panel height (<span data-unit-label>mm</span>)</span>
+          <input id="bottom-height" type="text" inputmode="decimal" autocomplete="off" data-length aria-describedby="bottom-height-hint"></label>
+        <button id="bottom-fit" type="button">Fit to a finger</button>
+      </div>
+      <p id="bottom-height-hint" class="hint">From the box's bottom edge to the underside of the panel, where the groove starts. Leave it empty to place it automatically.</p>
       <div id="bottom-info" class="bottom-info" aria-live="polite"></div>
     </div>
     <div id="box-issue" class="issues" aria-live="polite"></div>
