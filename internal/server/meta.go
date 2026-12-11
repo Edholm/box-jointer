@@ -44,7 +44,7 @@ func parseShare(q url.Values) share {
 	if b, err := jig.ParseBlade(q.Get("b")); err == nil {
 		s.blade = b
 	}
-	if l, err := jig.ParseLayout(q.Get("l")); err == nil && len(l) >= 2 {
+	if l, err := jig.ParseLayout(q.Get("l")); err == nil && l.Validate() == nil {
 		s.layout, s.custom = l, true
 	}
 	return s
@@ -70,9 +70,13 @@ func (s share) description() string {
 	runs := slices.Clone(s.layout)
 	slices.Sort(runs)
 	median := runs[len(runs)/2]
-	return fmt.Sprintf("%d fingers and sockets of %s on a %s blade, %d keys on the Adjusta-Joint. "+
+	passes := ""
+	if jig.TwoPass(s.layout.Keys()) {
+		passes = ", cut from both edges"
+	}
+	return fmt.Sprintf("%d fingers and sockets of %s on a %s blade, %d keys on the Adjusta-Joint%s. "+
 		"Open to edit, preview in 3D or print the template.",
-		len(s.layout), approxMM(jig.KeysToMM(median)), s.blade, s.layout.Keys())
+		len(s.layout), approxMM(jig.KeysToMM(median)), s.blade, s.layout.Keys(), passes)
 }
 
 // query returns the parameters for og.png.

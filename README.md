@@ -45,6 +45,14 @@ From the owner's manual (rev. 012226):
   - The left-most key is a fixed stop, not part of the layout; the stylus
     rests against it at the board's edge. The first 2 adjustable keys (3 for a
     1/4" blade) must face you.
+- **Wider boards:** Woodpeckers says you can "flip your board around" to cut
+  boards up to 15", but doesn't say how. The app's way: cut each end in two
+  passes, first with one edge against the fence, then turned around with the
+  other edge against it, each pass stopping at the board's centre line. The
+  same template serves both passes, so the layout must be symmetrical. Any
+  error in the board's width ends up in the centre run, the same on both
+  boards, so the joint still fits as long as every board is ripped at one
+  fence setting.
 - **Blades:** a 10" flat-top grind blade that is 1/8", 3/16" or 1/4" thick, with
   the matching stylus.
 - **Fit:** fine-tuned by turning the tapered stylus. Each click is 0.0015"
@@ -59,6 +67,10 @@ the bottom of the screen; the open tab is kept in the URL (`#box`).
 
 - Board width input, snapped to whole keys. The leftover is shown so you know
   how much the last finger is trimmed or extended.
+- **Boards wider than the template** (about 207 mm, up to 15" / 381 mm): the
+  app switches to two passes. The boards show which half each pass cuts and
+  the centre line where both stop, and the editor keeps the layout
+  symmetrical: a key or run changes together with its mirror.
 - **Width recommendation**: if your width doesn't line up with the keys, the app
   suggests the nearest widths that do (one narrower, one wider), so the end
   fingers come out full width. It also suggests widths that give a
@@ -104,10 +116,12 @@ the bottom of the screen; the open tab is kept in the URL (`#box`).
   keys to set. Tap a key (or a whole run) once it's set on the jig; progress
   is saved per layout and the screen stays on where the phone allows it.
 - The cut order: board B with the template facing the table, flip the
-  template, board A, then the grooves and bottoms.
+  template, board A, then the grooves and bottoms. For a wide board it adds
+  ripping every board at one fence setting, marking the centre line and the
+  two passes per end.
 - A printable template: the keys at 1:1 seen from above, numbered 1–62 from the
-  fence end, a list of runs, a drawing of both boards (A and B), a scale check
-  ruler and the cut list.
+  fence end, a list of runs, a drawing of both boards (A and B; 1:2 for a
+  wide board), a scale check ruler and the cut list.
 
 ### Sharing
 

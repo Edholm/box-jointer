@@ -91,10 +91,12 @@
     <figure class="boards">
       <div id="board-b"></div>
       <div id="board-a"></div>
+      <figcaption id="board-passes" class="pass-legend" hidden></figcaption>
     </figure>
 
     <h3>Template keys</h3>
     <p class="hint">Seen from above, like on the jig: keys sticking down face you (A), keys sticking up face the table (B). Tap a key to flip it. Key 0 is a fixed stop, not part of the layout; key 1 always faces you.</p>
+    <p id="keys-mirror" class="hint" hidden>The board is cut from both edges, so a key flips together with its mirror on the other half. The dashed line is the board's centre line.</p>
     <p class="side-label" aria-hidden="true">↑ Table side</p>
     <div id="keys" class="keys" role="group" aria-label="Template keys"></div>
     <p class="side-label" aria-hidden="true">↓ Your side</p>
@@ -267,6 +269,7 @@
   <p id="transfer-progress" class="progress" aria-live="polite"></p>
   <div class="progress-bar" aria-hidden="true"><span id="transfer-bar"></span></div>
   <p class="hint">Set each key on the jig, then tap it here to mark it done. Tap a run below to mark all of its keys.</p>
+  <p id="transfer-passes" class="hint" hidden></p>
   <p class="side-label" aria-hidden="true">↑ Table side</p>
   <div id="transfer-keys" class="keys big" role="group" aria-label="Keys to set"></div>
   <p class="side-label" aria-hidden="true">↓ Your side</p>

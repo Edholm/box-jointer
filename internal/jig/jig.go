@@ -6,6 +6,10 @@
 // left-most key (key 0) is a fixed stop that sticks out on both sides of the
 // template; the stylus rests against it at the board's reference edge. It is
 // not part of any layout: a layout's first run starts at key 1.
+//
+// A board wider than the template is cut in two passes: once with each edge
+// against the fence, each pass stopping at the board's centre line. The same
+// template serves both passes, so such a layout must be symmetrical.
 package jig
 
 import (
@@ -17,11 +21,16 @@ import (
 )
 
 const (
-	// AdjustableKeys is the number of flippable keys on the template.
+	// AdjustableKeys is the number of flippable keys on the template, and so
+	// the widest layout cut in one pass. The fixed end keys add no width.
 	AdjustableKeys = 62
-	// MaxKeys is the widest layout: all adjustable keys. The fixed end keys
-	// add no width.
-	MaxKeys = AdjustableKeys
+	// MaxKeys is the widest layout, cut in two passes (see TwoPass). The
+	// template reaches 2 x 62 keys from the two edges, but Woodpeckers states
+	// 15" (381 mm) for a board turned around, so the limit is the most keys
+	// within that.
+	MaxKeys = 114
+	// MaxWidthMM is Woodpeckers' stated maximum board width, 15".
+	MaxWidthMM = 15 * 25.4
 	// KeyPitchMM is the measured width of one key (207.12 mm / 62).
 	KeyPitchMM = 207.12 / AdjustableKeys
 	// AlignToleranceMM is how far a width may be off a whole key and still
@@ -138,11 +147,31 @@ func RunOrientation(i int) Orientation {
 	return Away
 }
 
+// TwoPass reports whether a board of keys is wider than the template, so it
+// is cut from both edges: once with each edge against the fence.
+func TwoPass(keys int) bool { return keys > AdjustableKeys }
+
+// Symmetric reports whether the layout reads the same from both edges: an odd
+// number of runs (so both edges start with a Toward run) that mirror each
+// other. Only a symmetrical layout can be cut in two passes with one template.
+func (l Layout) Symmetric() bool {
+	if len(l)%2 == 0 {
+		return false
+	}
+	for i := range len(l) / 2 {
+		if l[i] != l[len(l)-1-i] {
+			return false
+		}
+	}
+	return true
+}
+
 // Validation errors.
 var (
-	ErrTooFewRuns = errors.New("a box joint needs at least two runs")
-	ErrTooWide    = fmt.Errorf("layout is wider than the template (%d keys)", MaxKeys)
-	ErrEmptyRun   = errors.New("every run needs at least one key")
+	ErrTooFewRuns   = errors.New("a box joint needs at least two runs")
+	ErrTooWide      = fmt.Errorf("layout is wider than the jig can cut (%d keys)", MaxKeys)
+	ErrEmptyRun     = errors.New("every run needs at least one key")
+	ErrNotSymmetric = fmt.Errorf("a layout wider than the template (%d keys) must be symmetrical", AdjustableKeys)
 )
 
 // Validate checks the layout against the jig's hard limits. Runs shorter than
@@ -159,6 +188,9 @@ func (l Layout) Validate() error {
 		if r < 1 {
 			return ErrEmptyRun
 		}
+	}
+	if TwoPass(l.Keys()) && !l.Symmetric() {
+		return ErrNotSymmetric
 	}
 	return nil
 }
@@ -177,7 +209,9 @@ func (l Layout) ShortRuns(b Blade) []int {
 
 // Template returns the orientation of each adjustable key, index 0 being
 // key 1. Keys beyond the layout are reported as Toward; they are past the
-// board's edge and don't matter.
+// board's edge and don't matter. A two-pass layout fills all the keys with
+// its first AdjustableKeys keys; being symmetrical, it reads the same from
+// the other edge in the second pass.
 func (l Layout) Template() [AdjustableKeys]Orientation {
 	var t [AdjustableKeys]Orientation
 	idx := 0
@@ -221,7 +255,7 @@ func IsAligned(mm float64) bool {
 
 // ParseLayout parses runs separated by dots, as in "5.4.4", the format the UI
 // keeps in its URL. It only checks the syntax and that the layout fits the
-// template; use Validate for the blade's rules.
+// jig (MaxKeys); use Validate for the other rules.
 func ParseLayout(s string) (Layout, error) {
 	if s == "" {
 		return nil, errors.New("empty layout")

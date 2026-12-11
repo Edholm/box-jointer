@@ -78,7 +78,23 @@ uses integer **key counts**; convert to length only for display.
     thinner than one key (≈3.34 mm), such as a 3 mm blade, cuts 1-key pins.
     Suggestions keep to the minimum; the editor allows down to 1 key.
     `Layout.Validate` checks only the hard limits.
-  - A layout spans at most 62 keys, the adjustable ones.
+  - A layout cut in one pass spans at most 62 keys, the adjustable ones.
+  - **Two passes** (`TwoPass`): a board wider than 62 keys is cut from both
+    edges: once with edge 1 against the fence, then turned around (same end
+    down) with edge 2 against the fence. Each pass stops at the board's
+    centre line, so the passes share only the centre run. One template
+    serves both passes, so such a layout must be **symmetrical** (an odd
+    number of runs that mirror each other; `ErrNotSymmetric`). The template
+    holds the layout's first 62 keys; the keys past the centre line mirror
+    the ones before it.
+  - The widest layout is `MaxKeys` = 114 keys (≈381 mm), the most within
+    Woodpeckers' stated 15" for a board turned around. The template itself
+    reaches 2 × 62 keys.
+  - Cut from both edges, any difference between the board's real width and
+    the layout lands in the centre run, the same on both boards, so the joint
+    still fits. Every board for the joint must be ripped at one fence
+    setting: boards of different widths don't line up in the second half.
+    Woodpeckers documents none of this; it's worked out from the geometry.
   - The board width is snapped to the nearest whole key. Show the leftover
     (positive or negative) so the user knows how much the last finger is
     trimmed or extended.
@@ -93,8 +109,8 @@ uses integer **key counts**; convert to length only for display.
 - **Key pitch**: the manual says each key is "slightly wider than 1/8"". On the
   owner's jig the 62 adjustable keys measure about 207.12 mm together, so use a
   constant `KeyPitch` of **3.34 mm** (207.12 / 62, about 0.1315"). This matches
-  single keys measured at 3.35–3.40 mm. The maximum layout width is therefore
-  about 207 mm (62 keys). Show lengths to 0.5 mm at most and mark them as approximate
+  single keys measured at 3.35–3.40 mm. One pass therefore cuts up to about
+  207 mm (62 keys). Show lengths to 0.5 mm at most and mark them as approximate
   (≈). Individual keys vary, so never imply 0.01 mm precision. A user-adjustable
   pitch is a possible later feature.
 - Layout generation (suggestions) and validation are pure Go functions with
@@ -104,9 +120,11 @@ uses integer **key counts**; convert to length only for display.
 ## Open questions
 
 - What the right-hand fixed key does. It's assumed to be a stop outside the
-  usable layout, like key 0.
-- Wider boards: the retail product text claims up to 15" by flipping the board.
-  The manual doesn't describe this, and the Woodpeckers "Add-An-Inch Block"
-  (ADD-1) accessory may be related. Don't support it until it's confirmed.
+  usable layout, like key 0, which limits a pass to 62 keys.
+- Wider boards: the retail product text claims up to 15" by turning the board
+  around, without a procedure; the manual doesn't describe it. The two-pass
+  workflow above is the app's own. Whether the sled has room for a board
+  wider than 15" is unconfirmed, so `MaxKeys` stays within it. The
+  Woodpeckers "Add-An-Inch Block" (ADD-1) accessory may be related.
 - Maximum stock thickness: the retail product text says 2-1/2"; the manual only
   sets the blade to about 2" for the calibration cut.

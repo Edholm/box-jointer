@@ -70,6 +70,21 @@ func TestPlan(t *testing.T) {
 	}
 }
 
+func TestPlanTwoPass(t *testing.T) {
+	p := decode[planResponse](t, get(t, newTestServer(), "/api/plan?width=300"))
+	if p.Keys != 90 || !p.Fits {
+		t.Errorf("keys/fits = %d/%v, want 90/true", p.Keys, p.Fits)
+	}
+	if len(p.Suggestions) == 0 {
+		t.Error("no suggestions")
+	}
+	for _, l := range p.Suggestions {
+		if err := l.Validate(); err != nil {
+			t.Errorf("suggestion %v: %v", l, err)
+		}
+	}
+}
+
 func TestPlanDefaultsBlade(t *testing.T) {
 	p := decode[planResponse](t, get(t, newTestServer(), "/api/plan?width=100"))
 	if p.Blade != "1-8" {

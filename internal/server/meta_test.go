@@ -38,6 +38,14 @@ func TestIndexMetaLayout(t *testing.T) {
 	}
 }
 
+func TestIndexMetaTwoPass(t *testing.T) {
+	body := get(t, newTestServer(), "/?w=300&l=6.6.6.6.6.6.6.6.6.6.6.6.6.6.6").Body.String()
+	want := "15 fingers and sockets of ≈20 mm on a 1/8&#34; blade, 90 keys on the Adjusta-Joint, cut from both edges."
+	if !strings.Contains(body, want) {
+		t.Errorf("body missing %s:\n%s", want, body)
+	}
+}
+
 func TestIndexMetaEscapes(t *testing.T) {
 	rec := get(t, newTestServer(), `/?l="><script>`)
 	if strings.Contains(rec.Body.String(), "<script>") {
@@ -46,7 +54,7 @@ func TestIndexMetaEscapes(t *testing.T) {
 }
 
 func TestIndexMetaBadLayoutFallsBack(t *testing.T) {
-	for _, l := range []string{"abc", "64", "32.32", "5"} {
+	for _, l := range []string{"abc", "64", "32.32", "5", "38.39.38"} {
 		body := get(t, newTestServer(), "/?l="+l).Body.String()
 		if !strings.Contains(body, "<title>Box Jointer: box joint") {
 			t.Errorf("l=%s: expected default title, got %s", l, body)

@@ -26,9 +26,11 @@ func TestRecommendWidths(t *testing.T) {
 		{"too narrow", 10, Blade1_8, nil},
 		{"narrowest allowed", KeysToMM(4), Blade1_8, []int{4}},
 		{"narrowest for quarter blade", KeysToMM(5), Blade1_4, nil},
-		{"near max", KeysToMM(61) + 1, Blade1_8, []int{61, 62}},
-		{"just over max", KeysToMM(62) + 1, Blade1_8, []int{62}},
-		{"far too wide", 300, Blade1_8, nil},
+		{"one pass to two", KeysToMM(62) + 1, Blade1_8, []int{62, 63}},
+		{"two passes", 300, Blade1_8, []int{90, 89}},
+		{"near max", KeysToMM(113) + 1, Blade1_8, []int{113, 114}},
+		{"just over max", KeysToMM(MaxKeys) + 1, Blade1_8, []int{MaxKeys}},
+		{"far too wide", 500, Blade1_8, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -151,6 +153,7 @@ func TestSuggestExamples(t *testing.T) {
 		{5, Blade1_8, nil},
 		{8, Blade1_4, nil},
 		{9, Blade1_4, []int{3}},
+		{90, Blade1_8, []int{45, 31, 23, 15, 13}},
 	}
 	for _, tt := range tests {
 		var runs []int

@@ -173,6 +173,57 @@ function fromOrientations(o) {
   return runs;
 }
 
+// ---------- Two passes (mirrors internal/jig) ----------
+// A board wider than the template is cut from both edges: once with each
+// edge against the fence, each pass stopping at the board's centre line. One
+// template serves both passes, so the layout must read the same from either
+// edge: an odd number of runs that mirror each other.
+const twoPass = (keys) => keys > cfg.adjustableKeys;
+// templateKeys is how many keys of the layout are set on the template.
+const templateKeys = (layout) => Math.min(sum(layout), cfg.adjustableKeys);
+const centreRun = (layout) => (layout.length - 1) / 2;
+// mirrored reports whether the editor should change both halves together.
+const mirrored = (layout) => twoPass(sum(layout)) && symmetric(layout);
+
+function symmetric(l) {
+  if (l.length % 2 === 0) return false;
+  for (let i = 0; i < l.length / 2; i++) if (l[i] !== l[l.length - 1 - i]) return false;
+  return true;
+}
+
+// equalRuns mirrors jig.Equal: keys split into runs as evenly as possible,
+// leftovers in mirrored pairs from the edges and the centre run.
+function equalRuns(keys, runs) {
+  const l = Array(runs).fill(Math.floor(keys / runs));
+  let rem = keys % runs;
+  if (rem % 2 === 1) {
+    l[Math.floor(runs / 2)]++;
+    rem--;
+  }
+  for (let i = 0; rem > 0; i++, rem -= 2) {
+    l[i]++;
+    l[runs - 1 - i]++;
+  }
+  return l;
+}
+
+// fitSymmetric mirrors the first half of l onto the second and sizes the
+// centre run so the layout spans target keys. If the centre run can't take
+// the difference, the runs are made equal instead.
+function fitSymmetric(l, target) {
+  const left = l.slice(0, Math.ceil(l.length / 2));
+  const s = [...left, ...left.slice(0, -1).reverse()];
+  const mid = centreRun(s);
+  const centre = s[mid] + target - sum(s);
+  if (centre >= 1) {
+    s[mid] = centre;
+    return s;
+  }
+  let runs = Math.min(s.length, target);
+  if (runs % 2 === 0) runs--;
+  return equalRuns(target, runs);
+}
+
 function validate(layout) {
   const errors = [];
   const shortRuns = new Set();
@@ -180,7 +231,13 @@ function validate(layout) {
   if (layout.length < 2) errors.push("A box joint needs at least two runs.");
   const total = sum(layout);
   if (total > cfg.maxKeys) {
-    errors.push(`The layout is ${total} keys; the template holds ${cfg.maxKeys} (${units.len(keysToMM(cfg.maxKeys))}).`);
+    errors.push(`The layout is ${total} keys; the jig cuts at most ${cfg.maxKeys} (${units.len(keysToMM(cfg.maxKeys))}), from both edges.`);
+  } else if (twoPass(total) && !symmetric(layout)) {
+    errors.push(
+      `The layout is wider than the template (${cfg.adjustableKeys} keys, ${units.len(keysToMM(cfg.adjustableKeys))}), so it's cut from both edges ` +
+        `and must read the same from each: an odd number of runs that mirror each other. ` +
+        `<button type="button" id="make-symmetric">Make symmetrical</button>`,
+    );
   }
   layout.forEach((r, i) => {
     if (r < minRun()) shortRuns.add(i);
@@ -198,10 +255,17 @@ function validate(layout) {
   const boardKeys = state.plan?.keys;
   if (boardKeys && total !== boardKeys && total <= cfg.maxKeys) {
     const diff = total - boardKeys;
-    warnings.push(
-      `The layout is ${total} keys (${units.len(keysToMM(total))}), the board is ${boardKeys}. ` +
-        `The last ${diff > 0 ? "run is cut short" : "run gets extra width"} by ${units.len(keysToMM(Math.abs(diff)))}.`,
-    );
+    // Cut from both edges, the passes meet at the board's centre line, so
+    // the centre run takes the difference instead of the last run.
+    const both = twoPass(total) || twoPass(boardKeys);
+    const head = `The layout is ${total} keys (${units.len(keysToMM(total))}), the board is ${boardKeys}. `;
+    if (both && symmetric(layout) && layout[centreRun(layout)] - diff < 1) {
+      warnings.push(head + "The passes meet at the board's centre line, past the centre run: use Fit to board.");
+    } else {
+      warnings.push(
+        head + `The ${both ? "centre" : "last"} ${diff > 0 ? "run is cut short" : "run gets extra width"} by ${units.len(keysToMM(Math.abs(diff)))}.`,
+      );
+    }
   }
   return { errors, warnings, shortRuns };
 }
@@ -211,11 +275,15 @@ const FINGER_H = 8;
 const BODY_H = 10;
 
 // boardSVG draws one board end. cut is TOWARD for board A, AWAY for board B.
-// With physical=true the SVG is sized in mm for 1:1 printing.
-function boardSVG(layout, cut, { physical = false, labels = true } = {}) {
+// With physical=true the SVG is sized in mm for printing, at scale. With
+// passes=true a board cut from both edges shows the two passes: a bar under
+// each half, the centre line where they stop, and both edges marked ▲ as
+// reference edges.
+function boardSVG(layout, cut, { physical = false, labels = true, passes = false, scale = 1 } = {}) {
   const p = cfg.keyPitchMM;
   const W = keysToMM(sum(layout));
   const H = FINGER_H + BODY_H;
+  const two = passes && twoPass(sum(layout));
   let d = `M0 ${H}`;
   let x = 0;
   const texts = [];
@@ -229,20 +297,43 @@ function boardSVG(layout, cut, { physical = false, labels = true } = {}) {
     x += w;
   });
   d += ` L${W} ${H} Z`;
-  const size = physical ? `width="${W + 4}mm" height="${H + 4}mm"` : "";
-  return `<svg viewBox="-2 -2 ${W + 4} ${H + 4}" ${size} role="img" aria-label="Board ${cut === TOWARD ? "A" : "B"}">
+  const ref = (x) => `<polygon class="board-ref" points="${x},${H} ${x - 1.8},${H + 1.8} ${x + 1.8},${H + 1.8}"/>`;
+  let extra = "";
+  let top = -2;
+  let h = H + 4;
+  if (two) {
+    const c = W / 2;
+    top = -4;
+    h = H + 10;
+    extra = `<rect class="pass1" x="0" y="${H + 3}" width="${c}" height="1.6"/>
+      <rect class="pass2" x="${c}" y="${H + 3}" width="${W - c}" height="1.6"/>
+      <line class="centre-line" x1="${c}" y1="-3.5" x2="${c}" y2="${H + 5.5}"/>
+      ${ref(W)}`;
+  }
+  const size = physical ? `width="${(W + 4) * scale}mm" height="${h * scale}mm"` : "";
+  const label = `Board ${cut === TOWARD ? "A" : "B"}${two ? ", cut from both edges up to the centre line" : ""}`;
+  return `<svg viewBox="-2 ${top} ${W + 4} ${h}" ${size} role="img" aria-label="${label}">
     <path class="board-outline" d="${d}"/>
-    <polygon class="board-ref" points="0,${H} -1.8,${H + 1.8} 1.8,${H + 1.8}"/>
+    ${ref(0)}
     ${texts.join("")}
+    ${extra}
   </svg>`;
+}
+
+// passLegendHTML explains the pass bars under a board cut from both edges.
+function passLegendHTML() {
+  return `<span class="swatch pass1"></span>Pass 1: edge 1 against the fence.
+    <span class="swatch pass2"></span>Pass 2: board turned around, edge 2 against the fence.
+    Each pass stops at the dashed centre line.`;
 }
 
 // keyStripSVG draws the template keys at 1:1 for printing, seen from above
 // like on the jig: the table side at the top, your side at the bottom. Each
 // key is a plate on the shaft whose long end sticks out on the side it faces.
+// A board cut from both edges gets a dashed centre line where each pass stops.
 function keyStripSVG(layout) {
   const p = cfg.keyPitchMM;
-  const o = orientations(layout);
+  const o = orientations(layout).slice(0, cfg.adjustableKeys);
   const W = o.length * p;
   const PLATE = 10; // plate length, mm
   const SHIFT = 4; // how far a key facing you sits lower than one facing the table
@@ -274,6 +365,10 @@ function keyStripSVG(layout) {
       body += `<text x="${x + p / 2}" y="${H + 3.6}" text-anchor="middle" font-size="2.6" fill="#000">${key}</text>`;
     }
   });
+  if (twoPass(sum(layout))) {
+    const c = (sum(layout) / 2) * p;
+    body += `<line x1="${c}" y1="-1.5" x2="${c}" y2="${H + 1.5}" stroke="#000" stroke-width=".5" stroke-dasharray="1.2 .8"/>`;
+  }
   const x0 = -p - LABEL;
   const w = W + p + LABEL + 1;
   return `<svg viewBox="${x0} -2 ${w} ${H + 6}" width="${w}mm" height="${H + 6}mm">${body}</svg>`;
@@ -320,14 +415,21 @@ function renderStatus() {
     return;
   }
   let html = "";
+  const two = plan.fits && twoPass(plan.keys);
   if (!plan.fits) {
     const minK = 2 * minRun();
-    html += `<p class="bad">The jig cuts boards from ${units.len(keysToMM(minK))} to ${units.len(keysToMM(cfg.maxKeys))} with this blade.</p>`;
+    html += `<p class="bad">The jig cuts boards from ${units.len(keysToMM(minK))} to ${units.len(keysToMM(cfg.maxKeys))} with this blade, ` +
+      `cutting from both edges past ${units.len(keysToMM(cfg.adjustableKeys))}.</p>`;
   } else if (plan.aligned) {
     html += `<p>✓ Lines up with the keys: <strong>${plan.keys} keys</strong>.</p>`;
   } else {
-    html += `<p>${plan.keys} keys, ${units.delta(keysToMM(plan.keys) - plan.requestedMM)} off the key grid.</p>`;
-    html += widthChips(plan.widths, "For full-width edge fingers, use:");
+    // Cut from both edges, the difference ends up in the centre run, the
+    // same on both boards, instead of at the far edge.
+    const off = plan.requestedMM - keysToMM(plan.keys);
+    html += two
+      ? `<p>${plan.keys} keys, ${units.delta(-off)} off the key grid. The centre run takes the difference (${units.delta(off)}), the same on both boards, so the joint still fits.</p>`
+      : `<p>${plan.keys} keys, ${units.delta(-off)} off the key grid.</p>`;
+    html += widthChips(plan.widths, two ? "For a centre run as drawn, use:" : "For full-width edge fingers, use:");
   }
   // Note widths already offered above instead of repeating them.
   const shown = new Set(plan.aligned ? [plan.keys] : plan.widths.map((o) => o.keys));
@@ -337,6 +439,12 @@ function renderStatus() {
     html += `<p class="hint">${equalShown.map((k) => `${k} keys`).join(" and ")} also ${equalShown.length > 1 ? "split" : "splits"} into perfectly equal fingers.</p>`;
   }
   html += widthChips(equal, "For perfectly equal fingers:");
+  if (two) {
+    html += `<div class="two-pass">
+      <p><strong>Wider than the template</strong> (${cfg.adjustableKeys} keys, ${units.len(keysToMM(cfg.adjustableKeys))}): cut each end in two passes, one from each edge, turning the board around in between. The layout is kept symmetrical so one template serves both.</p>
+      <p>Rip every board for this joint at one fence setting. Boards that differ in width don't line up in the second half of the joint.</p>
+    </div>`;
+  }
   el.innerHTML = html;
 }
 
@@ -365,40 +473,58 @@ function renderEditor() {
   $("#issues").innerHTML =
     errors.map((e) => `<p class="error">${e}</p>`).join("") + warnings.map((w) => `<p class="warn">${w}</p>`).join("");
 
-  if (state.layout.length) {
+  const l = state.layout;
+  const total = sum(l);
+  const mirror = mirrored(l);
+  if (l.length) {
     // Board B first: the manual cuts it first, with the template as set.
-    $("#board-b").innerHTML = `<p class="board-label">Board B · 1st cut, template facing the table</p>${boardSVG(state.layout, AWAY)}`;
-    $("#board-a").innerHTML = `<p class="board-label">Board A · 2nd cut, template flipped to face you</p>${boardSVG(state.layout, TOWARD)}`;
+    $("#board-b").innerHTML = `<p class="board-label">Board B · 1st cut, template facing the table</p>${boardSVG(l, AWAY, { passes: true })}`;
+    $("#board-a").innerHTML = `<p class="board-label">Board A · 2nd cut, template flipped to face you</p>${boardSVG(l, TOWARD, { passes: true })}`;
   } else {
     $("#board-a").innerHTML = "";
     $("#board-b").innerHTML = "";
   }
+  const legend = $("#board-passes");
+  legend.hidden = !twoPass(total);
+  if (!legend.hidden) legend.innerHTML = passLegendHTML();
+  $("#keys-mirror").hidden = !mirror;
 
   // Key strip. data-key is the index into orientations(); the key number is
-  // one more. Key 1 must face the user, so it can't be flipped.
-  setKeepingScroll($("#keys"), keyStripHTML(state.layout, {
+  // one more. Key 1 must face the user, so it can't be flipped. Cut from
+  // both edges, a key and its mirror on the other half flip together.
+  const mirrorOf = (i) => (mirror ? total - 1 - i : null);
+  setKeepingScroll($("#keys"), keyStripHTML(l, {
     attr: (i) => `data-key="${i}" ${i === 0 ? "disabled" : ""}`,
-    label: (i, o) => (i === 0 ? "Key 1, must face you" : `Key ${i + 1}, faces ${faceText(o)}`),
+    label: (i, o) => (i === 0 ? "Key 1, must face you" : `Key ${i + 1}${mirror ? ` and key ${mirrorOf(i) + 1}` : ""}, faces ${faceText(o)}`),
     cls: (i, run) => (shortRuns.has(run) ? "short" : ""),
   }));
 
-  // Run list.
-  $("#runs").innerHTML = state.layout
+  // Run list. Cut from both edges, only the first half and the centre run
+  // are listed: each run there changes together with its mirror.
+  const limit = mirror ? cfg.maxKeys : cfg.adjustableKeys;
+  const mid = centreRun(l);
+  $("#runs").innerHTML = l
     .map((r, i) => {
+      if (mirror && i > mid) return "";
       const a = runOrientation(i) === TOWARD;
+      const pair = mirror && i < mid;
+      const where = !mirror ? "" : pair ? ` · runs ${i + 1} and ${l.length - i}` : " · centre run";
+      const grow = pair ? 2 : 1;
       return `<li class="${shortRuns.has(i) ? "short" : ""}">
-        <span class="run-name">${a ? "A finger" : "B finger"} · ${units.len(keysToMM(r))}
-          <small>faces ${a ? "you" : "the table"}</small></span>
+        <span class="run-name">${a ? "A finger" : "B finger"} · ${units.len(keysToMM(r))}${pair ? " ×2" : ""}
+          <small>faces ${a ? "you" : "the table"}${where}</small></span>
         <span class="stepper">
-          <button type="button" data-run="${i}" data-step="-1" aria-label="Remove a key from run ${i + 1}" ${i === 0 && r <= 1 ? "disabled" : ""}>−</button>
+          <button type="button" data-run="${i}" data-step="-1" aria-label="Remove a key from run ${i + 1}${pair ? ` and run ${l.length - i}` : ""}" ${i === 0 && r <= 1 ? "disabled" : ""}>−</button>
           <output>${r}</output>
-          <button type="button" data-run="${i}" data-step="1" aria-label="Add a key to run ${i + 1}" ${sum(state.layout) >= cfg.maxKeys ? "disabled" : ""}>+</button>
+          <button type="button" data-run="${i}" data-step="1" aria-label="Add a key to run ${i + 1}${pair ? ` and run ${l.length - i}` : ""}" ${total + grow > limit ? "disabled" : ""}>+</button>
         </span>
       </li>`;
     })
     .join("");
-  $("#add-run").disabled = sum(state.layout) + minRun() > cfg.maxKeys;
-  $("#fit").disabled = !state.plan?.fits || sum(state.layout) === state.plan.keys;
+  const add = $("#add-run");
+  add.textContent = mirror ? "Split centre run" : "Add run";
+  add.disabled = mirror ? !splitCentre(l) : total + minRun() > cfg.adjustableKeys;
+  $("#fit").disabled = !state.plan?.fits || total === state.plan.keys;
 }
 
 const faceText = (o) => (o === TOWARD ? "you" : "the table");
@@ -418,8 +544,9 @@ function setKeepingScroll(el, html) {
 }
 
 // keyStripHTML draws the template seen from above: the fixed stop (key 0),
-// then one button per key in the layout. opts adds attributes, an aria-label
-// and classes per key (index i, run index).
+// then one button per key of the layout on the template. opts adds
+// attributes, an aria-label and classes per key (index i, run index). A board
+// cut from both edges gets a dashed line at its centre, where each pass stops.
 function keyStripHTML(layout, opts) {
   const runOf = [];
   const runStart = new Set();
@@ -427,13 +554,18 @@ function keyStripHTML(layout, opts) {
     runStart.add(runOf.length);
     for (let j = 0; j < r; j++) runOf.push(run);
   });
+  const total = sum(layout);
+  const centre = twoPass(total) ? total / 2 : null; // in keys from the fence
   const stop = `<span class="key fixed" role="img" aria-label="Key 0, fixed stop, not part of the layout"><span class="plate"></span><span class="num">0</span></span>`;
   return (
     stop +
     orientations(layout)
+      .slice(0, cfg.adjustableKeys)
       .map((o, i) => {
         const cls = ["key", o, runStart.has(i) && i > 0 ? "run-start" : "", opts.cls(i, runOf[i])].join(" ");
-        return `<button type="button" class="${cls}" ${opts.attr(i)} aria-label="${opts.label(i, o)}"><span class="plate"></span><span class="num">${i + 1}</span></button>`;
+        // The line is on key i+1's right edge, or through its middle.
+        const line = centre !== null && i < centre && centre <= i + 1 ? `<span class="centre-line" style="left: ${(centre - i) * 100}%"></span>` : "";
+        return `<button type="button" class="${cls}" ${opts.attr(i)} aria-label="${opts.label(i, o)}"><span class="plate"></span><span class="num">${i + 1}</span>${line}</button>`;
       })
       .join("")
   );
@@ -451,12 +583,14 @@ function render() {
 }
 
 // ---------- Print ----------
-// keyRanges groups the keys by run, numbered from key 1.
+// keyRanges groups the keys on the template by run, numbered from key 1.
+// Runs past the template's last key (on a board cut from both edges) are
+// left out, so index r is still run r.
 function keyRanges(layout) {
   const out = [];
   let k = 0;
   layout.forEach((r, i) => {
-    out.push({ from: k + 1, to: k + r, o: runOrientation(i) });
+    if (k < cfg.adjustableKeys) out.push({ from: k + 1, to: Math.min(k + r, cfg.adjustableKeys), o: runOrientation(i) });
     k += r;
   });
   return out;
@@ -465,6 +599,7 @@ function keyRanges(layout) {
 function renderPrint() {
   const l = state.layout;
   const total = sum(l);
+  const two = twoPass(total);
   const blade = cfg.blades.find((b) => b.id === state.blade);
   const rows = keyRanges(l)
     .map(({ from, to, o }) => {
@@ -472,23 +607,33 @@ function renderPrint() {
       return `<tr><td>${keys}</td><td>${to - from + 1}</td><td>${o === TOWARD ? "Toward you (A)" : "Toward the table (B)"}</td></tr>`;
     })
     .join("");
+  // A board cut from both edges is wider than the page at 1:1.
+  const scale = two ? 0.5 : 1;
+  const boardOpts = { physical: true, passes: true, scale };
+  const keyNote = two
+    ? ` The dashed line is the board's centre line, ${centreText(total)}: each pass stops there. The keys after it mirror the ones before; set them too, so a cut past the line only re-cuts the same sockets.`
+    : total < cfg.adjustableKeys
+      ? ` Keys after ${total} are past the board and don't matter.`
+      : "";
   $("#print-view").innerHTML = `
     <h1>Adjusta-Joint template</h1>
-    <p class="meta">Board width ${units.len(keysToMM(total))} (keys 1–${total}) · ${blade.name} blade and stylus · ${l.length} runs: ${l.join("-")}</p>
+    <p class="meta">Board width ${units.len(keysToMM(total))} (${total} keys${two ? ", cut from both edges" : ""}) · ${blade.name} blade and stylus · ${l.length} runs: ${l.join("-")}</p>
     <section>
       <h2>Template keys (1:1)</h2>
       <div class="strip">${keyStripSVG(l)}</div>
       <p class="note">Seen from above, like on the jig: keys sticking up face the table (B), keys sticking down face you (A). Hatched is the fixed stop (key 0), not part of the layout. Key width ${units.pitch(cfg.keyPitchMM)}; small differences add up across the template.</p>
     </section>
     <section>
-      <h2>Boards (1:1, reference edge ▲ at the fence)</h2>
-      <div class="pboard"><p>Board B, 1st cut: template facing the table</p>${boardSVG(l, AWAY, { physical: true })}</div>
-      <div class="pboard"><p>Board A, 2nd cut: template flipped to face you</p>${boardSVG(l, TOWARD, { physical: true })}</div>
+      <h2>Boards (${two ? "1:2, both edges ▲ go against the fence in turn" : "1:1, reference edge ▲ at the fence"})</h2>
+      <div class="pboard"><p>Board B, 1st cut: template facing the table</p>${boardSVG(l, AWAY, boardOpts)}</div>
+      <div class="pboard"><p>Board A, 2nd cut: template flipped to face you</p>${boardSVG(l, TOWARD, boardOpts)}</div>
+      ${two ? `<p class="note">${passLegendHTML()}</p>` : ""}
     </section>
+    ${two ? `<section><h2>Cut order</h2><ol>${cutSteps().map((st) => `<li>${st}</li>`).join("")}</ol></section>` : ""}
     <div class="cols">
       <section>
         <h2>Key settings</h2>
-        <p class="note">Key 0 is the fixed stop at the fence end; start at key 1.${total < cfg.maxKeys ? ` Keys after ${total} are past the board and don't matter.` : ""}</p>
+        <p class="note">Key 0 is the fixed stop at the fence end; start at key 1.${keyNote}</p>
         <table><thead><tr><th>Keys</th><th>Count</th><th>Flip to face</th></tr></thead><tbody>${rows}</tbody></table>
       </section>
       <section>
@@ -498,6 +643,12 @@ function renderPrint() {
       </section>
     </div>
     ${cutListPrintHTML()}`;
+}
+
+// centreText says where a board's centre line falls on the template.
+function centreText(total) {
+  const c = total / 2;
+  return Number.isInteger(c) ? `between keys ${c} and ${c + 1}` : `through the middle of key ${Math.ceil(c)}`;
 }
 
 // ---------- URL state ----------
@@ -648,15 +799,23 @@ function bind() {
     } else if (t.dataset.key) {
       const o = orientations(state.layout);
       const k = +t.dataset.key;
-      if (k === 0) return; // key 1 must face the user
-      o[k] = o[k] === TOWARD ? AWAY : TOWARD;
+      // Key 1 must face the user. Cut from both edges, so must the last key,
+      // and each key flips with its mirror on the other half.
+      const m = mirrored(state.layout) ? o.length - 1 - k : k;
+      if (k === 0 || m === 0) return;
+      const flip = (i) => (o[i] = o[i] === TOWARD ? AWAY : TOWARD);
+      flip(k);
+      if (m !== k) flip(m);
       state.layout = fromOrientations(o);
       render();
     } else if (t.dataset.run) {
       changeRun(+t.dataset.run, +t.dataset.step);
       render();
     } else if (t.id === "add-run") {
-      state.layout = [...state.layout, minRun()];
+      state.layout = mirrored(state.layout) ? splitCentre(state.layout) ?? state.layout : [...state.layout, minRun()];
+      render();
+    } else if (t.id === "make-symmetric") {
+      state.layout = fitSymmetric(state.layout, Math.min(sum(state.layout), cfg.maxKeys));
       render();
     } else if (t.id === "fit") {
       fitToBoard();
@@ -786,14 +945,14 @@ function loadTransfer() {
   } catch {
     saved = [];
   }
-  const total = sum(state.layout);
+  const total = templateKeys(state.layout);
   transfer.done = new Set(saved.filter((i) => Number.isInteger(i) && i >= 0 && i < total));
 }
 
-// runKeys returns the key indexes of run r.
+// runKeys returns the key indexes of run r that are on the template.
 function runKeys(r) {
   const start = sum(state.layout.slice(0, r));
-  return Array.from({ length: state.layout[r] }, (_, j) => start + j);
+  return Array.from({ length: state.layout[r] }, (_, j) => start + j).filter((k) => k < cfg.adjustableKeys);
 }
 
 function toggleDone(keys) {
@@ -811,10 +970,15 @@ function toggleRun(r) {
 }
 
 function renderTransfer() {
-  const total = sum(state.layout);
+  const total = templateKeys(state.layout);
   const n = transfer.done.size;
   $("#transfer-progress").textContent = n === total ? `All ${total} keys set ✓` : `${n} of ${total} keys set`;
   $("#transfer-bar").style.width = `${total ? (100 * n) / total : 0}%`;
+  const passes = $("#transfer-passes");
+  passes.hidden = !twoPass(sum(state.layout));
+  if (!passes.hidden) {
+    passes.textContent = `The dashed line is the board's centre line, ${centreText(sum(state.layout))}. Set the keys past it too: they mirror the ones before it, so a cut past the line only re-cuts the same sockets.`;
+  }
 
   setKeepingScroll($("#transfer-keys"), keyStripHTML(state.layout, {
     attr: (i) => `data-tkey="${i}" aria-pressed="${transfer.done.has(i)}"`,
@@ -835,7 +999,7 @@ function renderTransfer() {
 
 // scrollToNext brings the first key that isn't done into view.
 function scrollToNext() {
-  const total = sum(state.layout);
+  const total = templateKeys(state.layout);
   let next = 0;
   while (next < total && transfer.done.has(next)) next++;
   const el = $(`#transfer-keys [data-tkey="${Math.min(next, total - 1)}"]`);
@@ -1130,26 +1294,51 @@ function toggleExplode() {
 }
 
 // changeRun grows or shrinks run i. A run shrunk to zero disappears and its
-// neighbours merge, keeping runs alternating.
+// neighbours merge, keeping runs alternating. Cut from both edges, the run's
+// mirror on the other half changes with it.
 function changeRun(i, step) {
   const l = [...state.layout];
-  l[i] += step;
-  if (i === 0 && l[0] < 1) return;
-  if (l[i] <= 0) {
-    if (i === l.length - 1) {
-      l.pop();
-    } else {
-      const merged = l[i - 1] + l[i + 1];
-      l.splice(i - 1, 3, merged);
+  const mirror = mirrored(l);
+  const j = l.length - 1 - i;
+  // The higher index first, so a merge there doesn't move the other run.
+  const order = mirror && i !== j ? [Math.max(i, j), Math.min(i, j)] : [i];
+  for (const k of order) {
+    l[k] += step;
+    if (k === 0 && l[0] < 1) return;
+    if (mirror && k === l.length - 1 && l[k] < 1) return;
+    if (l[k] <= 0) {
+      if (k === l.length - 1) {
+        l.pop();
+      } else {
+        const merged = l[k - 1] + l[k + 1];
+        l.splice(k - 1, 3, merged);
+      }
     }
   }
-  if (sum(l) > cfg.maxKeys) return;
+  if (step > 0 && sum(l) > (mirror ? cfg.maxKeys : cfg.adjustableKeys)) return;
   state.layout = l;
 }
 
-// fitToBoard adjusts the last run so the layout matches the board width.
+// splitCentre adds two runs to a layout cut from both edges by splitting its
+// centre run in three of the same total width, the middle one about the
+// blade's minimum. It returns null if the centre run is too narrow to split.
+function splitCentre(l) {
+  const mid = centreRun(l);
+  const c = l[mid];
+  const a = Math.max(1, Math.floor((c - minRun()) / 2));
+  const m = c - 2 * a;
+  if (m < 1) return null;
+  return [...l.slice(0, mid), a, m, a, ...l.slice(mid + 1)];
+}
+
+// fitToBoard adjusts the last run so the layout matches the board width. Cut
+// from both edges, the layout stays symmetrical and the centre run adjusts.
 function fitToBoard() {
   const target = state.plan.keys;
+  if (twoPass(target) || twoPass(sum(state.layout))) {
+    state.layout = fitSymmetric(state.layout, target);
+    return;
+  }
   const l = [...state.layout];
   let diff = target - sum(l);
   while (diff !== 0 && l.length) {
@@ -1194,9 +1383,12 @@ function renderJig() {
   const l = state.layout;
   const blade = cfg.blades.find((b) => b.id === state.blade);
   const total = sum(l);
-  $("#jig-summary").innerHTML = total
-    ? `Keys 1–${total}, ${l.length} runs, ${blade.name} blade. ${transferProgress(l)}`
-    : "Pick a layout first.";
+  const two = twoPass(total);
+  $("#jig-summary").innerHTML = !total
+    ? "Pick a layout first."
+    : two
+      ? `Keys 1–${cfg.adjustableKeys} for a ${total}-key board cut from both edges, ${l.length} runs, ${blade.name} blade. The dashed line is the board's centre line, ${centreText(total)}: each pass stops there. ${transferProgress(l)}`
+      : `Keys 1–${total}, ${l.length} runs, ${blade.name} blade. ${transferProgress(l)}`;
   setKeepingScroll($("#jig-keys"), keyStripHTML(l, {
     attr: () => `disabled tabindex="-1"`,
     label: (i, o) => `Key ${i + 1}, faces ${faceText(o)}`,
@@ -1205,13 +1397,40 @@ function renderJig() {
   $("#transfer").disabled = !total || validate(l).errors.length > 0;
   $("#print").disabled = $("#transfer").disabled;
 
+  $("#cut-order").innerHTML = cutSteps().map((st) => `<li>${st}</li>`).join("");
+}
+
+// cutSteps is the order of work, from setting the template to glue-up. A
+// board wider than the template is cut in two passes per end.
+function cutSteps() {
+  const l = state.layout;
+  const total = sum(l);
   const n = state.box.count;
   const plan = boxIssue() || bottomIssue() ? null : bottomPlan();
-  const steps = [
-    `Set the template with <b>Transfer to jig</b>, then dial in the fit on scrap of the same stock.`,
-    `<b>Board B</b>, template facing the table: the sides, ${2 * n} ${2 * n === 1 ? "piece" : "pieces"}. Cut the joint on both ends of each.`,
-    `Flip the template. <b>Board A</b>: the front and back, ${2 * n} pieces, both ends.`,
-  ];
+  const pieces = `${2 * n} ${2 * n === 1 ? "piece" : "pieces"}`;
+  let steps;
+  if (twoPass(total) && symmetric(l)) {
+    // The centre run is where the passes meet: a socket on one board, cut
+    // half from each edge, and a finger on the other.
+    const centreSocket = runOrientation(centreRun(l)) === TOWARD ? "B" : "A";
+    const centre = (b) =>
+      b === centreSocket
+        ? `The centre run is a socket on this board: in each pass, cut it only up to the centre line.`
+        : `The centre run is a finger on this board.`;
+    const passes = `For each end: edge 1 against the fence, cut up to the centre line. Turn the board around (same end down, the other face against the table) so edge 2 is against the fence, and cut up to the centre line again.`;
+    steps = [
+      `Set the template with <b>Transfer to jig</b>, all ${cfg.adjustableKeys} keys, then dial in the fit on scrap of the same stock.`,
+      `Rip every board for the joint at one fence setting, to ${units.len(keysToMM(total))} (${total} keys) if you can. Mark the centre line across each end and number the edges 1 and 2.`,
+      `<b>Board B</b>, template facing the table: the sides, ${pieces}, both ends. ${passes} ${centre("B")}`,
+      `Flip the template. <b>Board A</b>: the front and back, ${pieces}, both ends, in the same two passes. ${centre("A")}`,
+    ];
+  } else {
+    steps = [
+      `Set the template with <b>Transfer to jig</b>, then dial in the fit on scrap of the same stock.`,
+      `<b>Board B</b>, template facing the table: the sides, ${pieces}. Cut the joint on both ends of each.`,
+      `Flip the template. <b>Board A</b>: the front and back, ${pieces}, both ends.`,
+    ];
+  }
   if (plan?.fits) {
     const through = plan.stoppedOn === "a" ? "B (sides)" : "A (front and back)";
     const stopped = plan.stoppedOn === "a" ? "A (front and back)" : "B (sides)";
@@ -1222,7 +1441,7 @@ function renderJig() {
   } else {
     steps.push("Dry-fit, then glue up.");
   }
-  $("#cut-order").innerHTML = steps.map((st) => `<li>${st}</li>`).join("");
+  return steps;
 }
 
 // ---------- Cut list ----------
@@ -1710,7 +1929,7 @@ function defaultName() {
 
 // transferProgress reads the Transfer checklist kept for a layout.
 function transferProgress(layout) {
-  const total = sum(layout);
+  const total = templateKeys(layout);
   if (!total) return "";
   let done = [];
   try {

@@ -13,6 +13,55 @@ func TestKeyPitch(t *testing.T) {
 	}
 }
 
+func TestMaxKeys(t *testing.T) {
+	if KeysToMM(MaxKeys) > MaxWidthMM || KeysToMM(MaxKeys+1) <= MaxWidthMM {
+		t.Errorf("MaxKeys = %d (%.1f mm), want the most keys within %.1f mm", MaxKeys, KeysToMM(MaxKeys), MaxWidthMM)
+	}
+	// Each pass reaches the centre line.
+	if MaxKeys > 2*AdjustableKeys {
+		t.Errorf("MaxKeys = %d is beyond the template's reach from both edges", MaxKeys)
+	}
+}
+
+func TestTwoPass(t *testing.T) {
+	tests := []struct {
+		keys int
+		want bool
+	}{
+		{45, false},
+		{62, false},
+		{63, true},
+		{MaxKeys, true},
+	}
+	for _, tt := range tests {
+		if got := TwoPass(tt.keys); got != tt.want {
+			t.Errorf("TwoPass(%d) = %v, want %v", tt.keys, got, tt.want)
+		}
+	}
+}
+
+func TestSymmetric(t *testing.T) {
+	tests := []struct {
+		l    Layout
+		want bool
+	}{
+		{Layout{3, 2, 3}, true},
+		{Layout{6, 6, 6, 6, 6}, true},
+		{Layout{2, 3, 4, 3, 2}, true},
+		{Layout{5}, true},
+		{Layout{3, 2, 4}, false},
+		{Layout{2, 3, 4, 2, 2}, false},
+		{Layout{3, 3}, false}, // the far edge starts with an Away run
+		{Layout{2, 2, 2, 2}, false},
+		{nil, false},
+	}
+	for _, tt := range tests {
+		if got := tt.l.Symmetric(); got != tt.want {
+			t.Errorf("%v.Symmetric() = %v, want %v", tt.l, got, tt.want)
+		}
+	}
+}
+
 func TestBladeMinRun(t *testing.T) {
 	tests := []struct {
 		b    Blade
@@ -69,10 +118,14 @@ func TestValidate(t *testing.T) {
 		{"minimum two runs", Layout{2, 2}, nil},
 		{"one-key runs", Layout{1, 1, 1}, nil},
 		{"full template", Layout{20, 21, 21}, nil},
-		{"one key too wide", Layout{21, 21, 21}, ErrTooWide},
+		{"one pass needn't be symmetrical", Layout{20, 21, 21}, nil},
+		{"two passes, symmetrical", Layout{21, 21, 21}, nil},
+		{"two passes, not symmetrical", Layout{21, 21, 22}, ErrNotSymmetric},
+		{"two passes, even runs", Layout{32, 32}, ErrNotSymmetric},
+		{"widest", Layout{38, 38, 38}, nil},
+		{"one key too wide", Layout{38, 39, 38}, ErrTooWide},
 		{"one run", Layout{5}, ErrTooFewRuns},
 		{"empty", nil, ErrTooFewRuns},
-		{"too wide", Layout{32, 32}, ErrTooWide},
 		{"empty run", Layout{2, 0, 2}, ErrEmptyRun},
 	}
 	for _, tt := range tests {
@@ -127,6 +180,27 @@ func TestTemplateFullWidth(t *testing.T) {
 	got := Layout{20, 21, 21}.Template()
 	if got[19] != Toward || got[20] != Away || got[40] != Away || got[41] != Toward || got[61] != Toward {
 		t.Errorf("unexpected template %v", got)
+	}
+}
+
+func TestTemplateTwoPass(t *testing.T) {
+	// 90 keys in 15 runs of 6: the template holds keys 1-62, and since the
+	// layout is symmetrical, key k also matches key 91-k for the second pass.
+	l := Equal(90, 15)
+	got := l.Template()
+	keys := make([]Orientation, 0, l.Keys())
+	for i, r := range l {
+		for range r {
+			keys = append(keys, RunOrientation(i))
+		}
+	}
+	for k := 1; k <= AdjustableKeys; k++ {
+		if got[k-1] != keys[k-1] {
+			t.Errorf("key %d = %v, want %v", k, got[k-1], keys[k-1])
+		}
+		if got[k-1] != keys[l.Keys()-k] {
+			t.Errorf("key %d = %v, but key %d from the other edge is %v", k, got[k-1], k, keys[l.Keys()-k])
+		}
 	}
 }
 
@@ -204,13 +278,15 @@ func TestParseLayout(t *testing.T) {
 		{"5.4.4", Layout{5, 4, 4}, false},
 		{"62", Layout{62}, false},
 		{"20.21.21", Layout{20, 21, 21}, false},
-		{"21.21.21", nil, true},
+		{"21.21.21", Layout{21, 21, 21}, false},
+		{"38.38.38", Layout{38, 38, 38}, false},
+		{"38.39.38", nil, true},
 		{"", nil, true},
 		{"5..4", nil, true},
 		{"5.0.4", nil, true},
 		{"5.-1", nil, true},
 		{"a.b", nil, true},
-		{"32.32", nil, true},
+		{"60.60", nil, true},
 	}
 	for _, tt := range tests {
 		got, err := ParseLayout(tt.in)

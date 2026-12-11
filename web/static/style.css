@@ -17,6 +17,8 @@
   --warn: light-dark(#8a5a00, #f2c14e);
   --warn-bg: light-dark(#fff4d6, #3a311a);
   --ok: light-dark(#2f7a3d, #6cc47c);
+  --pass1: var(--accent);
+  --pass2: light-dark(#2f6f9f, #7fb6e0);
   --radius: 12px;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--ink);
@@ -177,6 +179,17 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .board-label { font-size: .8rem; color: var(--muted); margin: 0 0 2px; }
 .board-outline { fill: var(--wood); stroke: var(--wood-edge); stroke-width: .4; stroke-linejoin: round; }
 .board-ref { fill: var(--accent); }
+/* A board cut from both edges: a bar under the half each pass cuts, and the
+   centre line where both stop. */
+.pass1 { fill: var(--pass1); background: var(--pass1); }
+.pass2 { fill: var(--pass2); background: var(--pass2); }
+.centre-line { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.pass-legend { font-size: .8rem; color: var(--muted); margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 6px; border-radius: 2px; margin: 0 5px 1px 0; vertical-align: middle; }
+.swatch:not(:first-child) { margin-left: 6px; }
+.two-pass { border-left: 3px solid var(--pass2); padding: 2px 0 2px 10px; margin: 8px 0; }
+.two-pass p { margin: 4px 0; }
+.issues .error button { display: block; margin-top: 6px; color: var(--ink); }
 
 /* Key strip: a top-down view of the template, like looking down at the jig.
    The table side is at the top, your side at the bottom. Each key is a plate
@@ -224,6 +237,7 @@ button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
    side and both orientations read as the same length. */
 .key .num { position: absolute; left: 0; right: 0; top: var(--shaft-top); height: var(--shaft-h); line-height: var(--shaft-h); text-align: center; color: #1d2226; font-weight: 600; }
 .key.run-start::after { content: ""; position: absolute; left: -1px; top: 0; bottom: 0; width: 2px; background: var(--accent); }
+.key .centre-line { position: absolute; top: 0; bottom: 0; width: 0; margin-left: -1.5px; border-left: 3px dashed var(--ink); pointer-events: none; z-index: 1; }
 .key:disabled { opacity: 1; cursor: default; }
 .key.fixed { cursor: default; }
 .key.short .num { color: var(--warn); font-weight: 700; }
